@@ -84,7 +84,13 @@ def main():
             with Image.open(io.BytesIO(output)) as image:
                 image.load()
                 assert image.size == (32, 32)
-            assert request(f"/jobs/{job_id}")["output"] is None
+            # The client can receive the final bytes before the server finishes cleanup.
+            for _ in range(30):
+                if request(f"/jobs/{job_id}")["output"] is None:
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError("Downloaded output was not cleaned up")
         print("Container upload → estimate → all seven codecs → download cleanup passed")
     finally:
         process.terminate()
