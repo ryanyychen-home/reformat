@@ -274,6 +274,8 @@ class JobService:
             )
             if outcome == "succeeded" and not cancel.is_set():
                 sample = json.loads(path.read_text())
+                if "size" not in sample:
+                    logger.warning("Size estimate failed: %s", sample.get("error", "unknown error"))
                 if "size" in sample:
                     result.update(
                         status="ready", size=sample["size"], approximate=sample["approximate"]

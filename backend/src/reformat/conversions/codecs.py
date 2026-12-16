@@ -18,6 +18,20 @@ FORMATS = {
 DETECTED = {value[0]: key for key, value in FORMATS.items()}
 
 
+def encoding_options(target: str, quality: int | None = None) -> dict:
+    options = (
+        {"quality": quality}
+        if quality is not None and target in ("jpg", "webp", "avif", "heic")
+        else {}
+    )
+    if target == "avif":
+        options["max_threads"] = 1
+    elif target == "heic":
+        # pillow-heif ignores Pillow's AVIF max_threads option. Bound x265 itself.
+        options["enc_params"] = {"x265:pools": "none", "x265:frame-threads": "1"}
+    return options
+
+
 @lru_cache(maxsize=1)
 def supported_outputs() -> tuple[str, ...]:
     register_heif_opener()
@@ -27,7 +41,7 @@ def supported_outputs() -> tuple[str, ...]:
         try:
             buffer = io.BytesIO()
             with Image.new("RGB", (16, 16), "white") as image:
-                image.save(buffer, format=codec)
+                image.save(buffer, format=codec, **encoding_options(name))
             buffer.seek(0)
             with Image.open(buffer, formats=[codec]) as image:
                 image.load()

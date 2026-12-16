@@ -7,13 +7,18 @@ import sys
 
 from PIL import Image
 from pillow_heif import register_heif_opener
+from reformat.conversions.codecs import encoding_options
 
 register_heif_opener()
 results = {}
 for codec in ("JPEG", "PNG", "WEBP", "AVIF", "HEIF", "TIFF", "BMP", "ICO"):
     try:
         buffer = io.BytesIO()
-        Image.new("RGB", (32, 32), (60, 120, 180)).save(buffer, format=codec)
+        Image.new("RGB", (32, 32), (60, 120, 180)).save(
+            buffer,
+            format=codec,
+            **encoding_options({"HEIF": "heic", "AVIF": "avif"}.get(codec, "")),
+        )
         buffer.seek(0)
         with Image.open(buffer) as decoded:
             decoded.load()

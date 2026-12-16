@@ -12,7 +12,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import options as heif_options
 from pillow_heif import register_heif_opener
 
-from .codecs import DETECTED, FORMATS
+from .codecs import DETECTED, FORMATS, encoding_options
 
 logger = logging.getLogger(__name__)
 
@@ -100,11 +100,7 @@ def convert_file(
                 image = flattened
             image.info.clear()
             destination = directory / "outputs" / f"converted.{target}"
-            kwargs = (
-                {"quality": options["quality"]} if target in ("jpg", "webp", "avif", "heic") else {}
-            )
-            if target in ("avif", "heic"):
-                kwargs["max_threads"] = 1
+            kwargs = encoding_options(target, options["quality"])
             if estimate:
                 with io.BytesIO() as sample:
                     image.save(
