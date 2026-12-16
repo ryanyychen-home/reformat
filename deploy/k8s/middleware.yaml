@@ -1,0 +1,29 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: admission
+spec:
+  chain:
+    middlewares:
+      - name: request-rate
+      - name: in-flight
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: request-rate
+spec:
+  rateLimit:
+    average: 10
+    burst: 30
+    sourceCriterion:
+      # Cloudflare sets this; the public entry point is the existing tunnel.
+      requestHeaderName: CF-Connecting-IP
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: in-flight
+spec:
+  inFlightReq:
+    amount: 8

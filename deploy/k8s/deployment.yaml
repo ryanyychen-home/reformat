@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reformat
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reformat
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reformat
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # Kustomize pins the digest published by the release workflow.
+          image: ghcr.io/ryanyychen-home/reformat
+          args: [uvicorn, reformat.main:app, --host, 0.0.0.0, --port, "8000", --workers, "1", --no-proxy-headers]
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: REFORMAT_SECURE_COOKIES
+              value: "true"
+            - name: REFORMAT_TRUSTED_PROXY_NETWORKS
+              value: "10.42.0.0/24"
+            - name: REFORMAT_MAX_WORKERS
+              value: "1"
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: reformat-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi

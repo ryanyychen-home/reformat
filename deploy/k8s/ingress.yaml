@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reformat
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: reformat-admission@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: reformat.uuchen.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: reformat
+                port:
+                  number: 80

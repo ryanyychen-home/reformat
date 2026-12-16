@@ -1,0 +1,110 @@
+name: Verify and publish application
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reformat-release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.lock && pip install -e './backend[dev]'
+      - run: ruff check backend scripts
+      - run: pytest backend/tests -q
+      - run: npm ci --prefix frontend
+      - run: python scripts/export_openapi.py && npm --prefix frontend run generate:api
+      - run: git diff --exit-code -- backend/openapi.json frontend/src/api.generated.ts
+      - run: npm --prefix frontend run build
+      - run: kubectl kustomize deploy/k8s > /tmp/reformat-manifests.yaml
+      - name: Build release image
+        run: docker build --platform linux/amd64 --provenance=false -t reformat:verified .
+      - name: Verify codecs in release image
+        run: docker run --rm --network none --memory 768m --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges -v "$PWD/scripts:/checks:ro" reformat:verified python /checks/check_codecs.py
+      - name: Smoke-test packaged app with production restrictions
+        run: docker run --rm --network none --read-only --memory 768m --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,size=128m --tmpfs /data:rw,size=32m,uid=10001,gid=10001 -e REFORMAT_MIN_FREE_DISK_BYTES=0 -v "$PWD/backend/tests:/checks:ro" reformat:verified python /checks/container_smoke.py
+      - name: Save verified image
+        if: github.event_name != 'pull_request'
+        run: docker save reformat:verified -o /tmp/reformat-image.tar
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: verified-image
+          path: /tmp/reformat-image.tar
+          retention-days: 1
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-image
+          path: /tmp
+      - name: Load the exact tested image
+        run: docker load -i /tmp/reformat-image.tar
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish versioned image
+        id: image
+        env:
+          IMAGE: ghcr.io/ryanyychen-home/reformat:sha-${{ github.sha }}
+        run: |
+          docker tag reformat:verified "$IMAGE"
+          docker push "$IMAGE"
+          # Read the digest from structured registry metadata, without login credentials.
+          anonymous_config=$(mktemp -d)
+          for attempt in {1..5}; do
+            if docker --config "$anonymous_config" manifest inspect --verbose "$IMAGE" > /tmp/published-manifest.json; then
+              break
+            fi
+            if [ "$attempt" = 5 ]; then exit 1; fi
+            sleep 2
+          done
+          digest=$(jq -r '.Descriptor.digest' /tmp/published-manifest.json)
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "Registry did not return an immutable image digest."
+            exit 1
+          fi
+          reference="${IMAGE%:*}@$digest"
+          echo "digest=${reference##*@}" >> "$GITHUB_OUTPUT"
+          echo "### Published image" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$reference\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Update GitOps deployment after publishing
+        if: github.ref == 'refs/heads/main'
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "A newer commit is on main; its release will update the deployment."
+            exit 0
+          fi
+          node scripts/update-image.js "$DIGEST"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add deploy/k8s/kustomization.yaml
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Deploy image ${GITHUB_SHA:0:12} [skip ci]"
+          git push origin HEAD:main
