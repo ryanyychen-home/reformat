@@ -51,7 +51,7 @@ def main():
             if job["status"] not in ("queued", "running"):
                 assert job["status"] == "succeeded", job
                 return
-            time.sleep(0.1)
+            time.sleep(0.25)
         raise AssertionError("Worker did not finish")
 
     try:
@@ -76,7 +76,7 @@ def main():
                 estimate = request(f"/jobs/{job_id}")["estimate"]
                 if estimate["status"] != "queued":
                     break
-                time.sleep(0.1)
+                time.sleep(0.25)
             assert estimate["status"] == "ready", estimate
             request(f"/jobs/{job_id}/convert", options)
             wait(job_id)

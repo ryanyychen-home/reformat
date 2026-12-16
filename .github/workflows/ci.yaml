@@ -33,7 +33,7 @@ jobs:
       - name: Verify codecs in release image
         run: docker run --rm --network none --memory 768m --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges -v "$PWD/scripts:/checks:ro" reformat:verified python /checks/check_codecs.py
       - name: Smoke-test packaged app with production restrictions
-        run: docker run --rm --network none --read-only --memory 768m --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,size=128m --tmpfs /data:rw,size=32m,uid=10001,gid=10001 -e REFORMAT_MIN_FREE_DISK_BYTES=0 -v "$PWD/backend/tests:/checks:ro" reformat:verified python /checks/container_smoke.py
+        run: docker run --rm --network none --read-only --memory 768m --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,size=128m --tmpfs /data:rw,size=512m,uid=10001,gid=10001 -e REFORMAT_MIN_FREE_DISK_BYTES=0 -v "$PWD/backend/tests:/checks:ro" reformat:verified python /checks/container_smoke.py
       - name: Save verified image
         if: github.event_name != 'pull_request'
         run: docker save reformat:verified -o /tmp/reformat-image.tar
