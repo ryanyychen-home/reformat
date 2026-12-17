@@ -39,6 +39,19 @@ class LimitedWriter:
 def write_preview(original: Image.Image, directory: Path):
     """A bounded, metadata-free thumbnail of the retained original, independent of outputs."""
     destination = directory / "preview.jpg"
+    alpha_destination = directory / "preview-alpha.png"
+    if destination.exists() and alpha_destination.exists():
+        return
+    if not alpha_destination.exists():
+        with ImageOps.exif_transpose(original) as thumbnail:
+            thumbnail.thumbnail((256, 256), Image.Resampling.LANCZOS)
+            with (
+                thumbnail.convert("RGBA") as rgba,
+                (directory / "preview-alpha.tmp").open("w+b") as file,
+            ):
+                rgba.info.clear()
+                rgba.save(LimitedWriter(file, 384 * 1024), format="PNG")
+        os.replace(directory / "preview-alpha.tmp", alpha_destination)
     if destination.exists():
         return
     temporary = directory / "preview.tmp"
@@ -74,6 +87,7 @@ def convert_file(
         write_preview(original, directory)
         info = {
             "preview_available": True,
+            "transparent_preview_available": True,
             "format": detected,
             "width": original.width,
             "height": original.height,
@@ -82,6 +96,10 @@ def convert_file(
         if not options:
             return {"image": info}
         target = options["output_format"]
+        if target == "zip" and not estimate:
+            from .app_icons import create_bundle
+
+            return create_bundle(original, directory, options, limits, info)
         if target not in outputs:
             raise ValueError("Output codec is unavailable in this runtime")
         # Apply orientation before stripping metadata. Normalize to 8-bit RGB(A).

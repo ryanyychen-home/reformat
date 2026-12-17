@@ -33,12 +33,12 @@ def main():
     )
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
-    def request(path, data=None, content_type="application/json"):
+    def request(path, data=None, content_type="application/json", operation="image_to_image"):
         with opener.open(
             urllib.request.Request(
                 "http://127.0.0.1:18080/api" + path,
                 data=data,
-                headers={"Content-Type": content_type},
+                headers={"Content-Type": content_type, "X-Operation": operation},
             ),
             timeout=10,
         ) as response:
@@ -91,7 +91,19 @@ def main():
                 time.sleep(0.1)
             else:
                 raise AssertionError("Downloaded output was not cleaned up")
-        print("Container upload → estimate → all seven codecs → download cleanup passed")
+        icon_id = request("/images", buffer.getvalue(), "application/octet-stream", "app_icons")[
+            "id"
+        ]
+        wait(icon_id)
+        request(f"/jobs/{icon_id}/icons", b'{"platforms":["web","ios","android"]}')
+        wait(icon_id)
+        from zipfile import ZipFile
+
+        with ZipFile(io.BytesIO(request(f"/jobs/{icon_id}/download"))) as bundle:
+            assert "web/favicon.ico" in bundle.namelist()
+            assert "ios/AppIcon.appiconset/icon-1024.png" in bundle.namelist()
+            assert "android/res/mipmap-xxxhdpi/ic_launcher.png" in bundle.namelist()
+        print("Container upload → estimate → all seven codecs → icon pack → download passed")
     finally:
         process.terminate()
         process.wait(timeout=10)

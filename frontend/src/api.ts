@@ -2,6 +2,7 @@ import type { components } from './api.generated';
 
 export type Capabilities = components['schemas']['Capabilities'];
 export type Job = components['schemas']['Job'];
+export type IconRequest = components['schemas']['IconRequest'];
 export type ConvertRequest = components['schemas']['ConvertRequest'];
 
 async function checked(response: Response): Promise<Response> {
@@ -22,11 +23,14 @@ export const api = {
   capabilities: () => request<Capabilities>('/capabilities'),
   session: () => request<components['schemas']['SessionInfo']>('/session', { method: 'POST' }),
   jobs: () => request<components['schemas']['JobList']>('/jobs'),
-  upload: (file: File) => request<Job>('/images', {
+  upload: (file: File, operation: "image_to_image" | "app_icons" = "image_to_image") => request<Job>('/images', {
     method: 'POST', body: file,
-    headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) },
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name), 'X-Operation': operation },
   }),
   convert: (id: string, options: ConvertRequest) => request<Job>(`/jobs/${id}/convert`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options),
+  }),
+  icons: (id: string, options: IconRequest) => request<Job>(`/jobs/${id}/icons`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options),
   }),
   estimate: (id: string, options: ConvertRequest) => request<Job>(`/jobs/${id}/estimate`, {

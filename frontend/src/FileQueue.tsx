@@ -6,14 +6,14 @@ export const busy = (job: Job) => job.status === 'queued' || job.status === 'run
 export const lossy = (format: string) => ['jpg', 'webp', 'avif', 'heic'].includes(format);
 export const optionsFor = (job: Job, choices: Record<string, FileOptions>): FileOptions => {
   const formats = job.image?.outputs ?? [];
-  const chosen = choices[job.id] ?? job.options;
+  const chosen = choices[job.id] ?? (job.options && 'quality' in job.options ? job.options : undefined);
   return {
     output_format: (chosen && formats.includes(chosen.output_format) ? chosen.output_format : formats.includes('png') ? 'png' : formats[0] ?? 'png') as FileOptions['output_format'],
     quality: chosen?.quality ?? 85,
   };
 };
 export const validOptions = (options: FileOptions) => !lossy(options.output_format) || (Number.isInteger(options.quality) && options.quality! >= 1 && options.quality! <= 100);
-export const needsConversion = (job: Job, options: FileOptions) => !job.output || job.options?.output_format !== options.output_format || (lossy(options.output_format) && job.options?.quality !== options.quality);
+export const needsConversion = (job: Job, options: FileOptions) => !job.output || job.options?.output_format !== options.output_format || (lossy(options.output_format) && (job.options && 'quality' in job.options ? job.options.quality : undefined) !== options.quality);
 const bytes = (size: number) => size < 1048576 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / 1048576).toFixed(1)} MB`;
 const label = (job: Job, pending: boolean) => pending ? 'Submitting…' : busy(job) ? (job.phase === 'convert' ? (job.status === 'queued' ? 'Queued for conversion' : 'Converting…') : 'Checking image…') : job.status === 'succeeded' ? (job.output ? 'Converted' : job.downloaded_at ? 'Downloaded · result deleted' : 'Ready to convert') : job.status === 'failed' ? 'Couldn’t process this file' : job.status === 'cancelled' ? 'Cancelled' : 'Interrupted';
 

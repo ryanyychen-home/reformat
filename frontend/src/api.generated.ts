@@ -161,6 +161,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/icons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Icons */
+        post: operations["icons_api_jobs__job_id__icons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/retry": {
         parameters: {
             query?: never;
@@ -257,6 +274,11 @@ export interface components {
             limits: {
                 [key: string]: number;
             };
+            /**
+             * Icon Presets
+             * @default []
+             */
+            icon_presets: components["schemas"]["IconPreset"][];
         };
         /** ConvertRequest */
         ConvertRequest: {
@@ -295,6 +317,47 @@ export interface components {
              */
             status: "ok";
         };
+        /** IconPreset */
+        IconPreset: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "web" | "ios" | "android";
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Sizes */
+            sizes: number[];
+        };
+        /** IconRequest */
+        IconRequest: {
+            /**
+             * Output Format
+             * @default zip
+             * @constant
+             */
+            output_format: "zip";
+            /** Platforms */
+            platforms: ("web" | "ios" | "android")[];
+            /**
+             * Fit
+             * @default contain
+             * @enum {string}
+             */
+            fit: "contain" | "cover";
+            /**
+             * Padding
+             * @default 10
+             */
+            padding: number;
+            /**
+             * Background
+             * @default #ffffff
+             */
+            background: string;
+        };
         /** ImageInfo */
         ImageInfo: {
             /**
@@ -302,6 +365,11 @@ export interface components {
              * @default false
              */
             preview_available: boolean;
+            /**
+             * Transparent Preview Available
+             * @default false
+             */
+            transparent_preview_available: boolean;
             /** Format */
             format: string;
             /** Width */
@@ -337,7 +405,8 @@ export interface components {
             phase: "upload" | "inspect" | "convert";
             image?: components["schemas"]["ImageInfo"] | null;
             output?: components["schemas"]["Output"] | null;
-            options?: components["schemas"]["ConvertRequest"] | null;
+            /** Options */
+            options?: components["schemas"]["ConvertRequest"] | components["schemas"]["IconRequest"] | null;
             /**
              * Upload Bytes
              * @default 0
@@ -632,6 +701,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Filename"?: string;
+                "X-Operation"?: "image_to_image" | "app_icons";
             };
             path?: never;
             cookie?: never;
@@ -709,6 +779,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ConvertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    icons_api_jobs__job_id__icons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IconRequest"];
             };
         };
         responses: {
@@ -829,7 +934,9 @@ export interface operations {
     };
     preview_api_jobs__job_id__preview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                transparent?: boolean;
+            };
             header?: never;
             path: {
                 job_id: string;
@@ -845,6 +952,7 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": unknown;
+                    "image/png": unknown;
                 };
             };
             /** @description Validation Error */

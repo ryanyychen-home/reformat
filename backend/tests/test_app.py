@@ -48,10 +48,11 @@ def test_capabilities_are_honest(app):
         assert client.get("/api/health").json() == {"status": "ok"}
         capabilities = client.get("/api/capabilities").json()
         assert capabilities["uploads_enabled"]
-        assert len(capabilities["operations"]) == 6
+        assert len(capabilities["operations"]) == 7
         assert {item["id"] for item in capabilities["operations"] if item["available"]} == {
             "image_to_image",
             "heic_to_image",
+            "app_icons",
         }
         assert client.get("/api/jobs").status_code == 401
         client.post("/api/session")

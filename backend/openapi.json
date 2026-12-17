@@ -224,6 +224,20 @@
               "default": "image",
               "title": "X-Filename"
             }
+          },
+          {
+            "name": "X-Operation",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "image_to_image",
+                "app_icons"
+              ],
+              "type": "string",
+              "default": "image_to_image",
+              "title": "X-Operation"
+            }
           }
         ],
         "responses": {
@@ -333,6 +347,56 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConvertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/icons": {
+      "post": {
+        "summary": "Icons",
+        "operationId": "icons_api_jobs__job_id__icons_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IconRequest"
               }
             }
           }
@@ -489,13 +553,24 @@
               "format": "uuid",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "transparent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Transparent"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
-              "image/jpeg": {}
+              "image/jpeg": {},
+              "image/png": {}
             }
           },
           "422": {
@@ -545,6 +620,14 @@
             },
             "type": "object",
             "title": "Limits"
+          },
+          "icon_presets": {
+            "items": {
+              "$ref": "#/components/schemas/IconPreset"
+            },
+            "type": "array",
+            "title": "Icon Presets",
+            "default": []
           }
         },
         "type": "object",
@@ -640,11 +723,104 @@
         "type": "object",
         "title": "Health"
       },
+      "IconPreset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "web",
+              "ios",
+              "android"
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sizes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Sizes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "sizes"
+        ],
+        "title": "IconPreset"
+      },
+      "IconRequest": {
+        "properties": {
+          "output_format": {
+            "type": "string",
+            "const": "zip",
+            "title": "Output Format",
+            "default": "zip"
+          },
+          "platforms": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "web",
+                "ios",
+                "android"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Platforms"
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "contain",
+              "cover"
+            ],
+            "title": "Fit",
+            "default": "contain"
+          },
+          "padding": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Padding",
+            "default": 10
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Background",
+            "default": "#ffffff"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "platforms"
+        ],
+        "title": "IconRequest"
+      },
       "ImageInfo": {
         "properties": {
           "preview_available": {
             "type": "boolean",
             "title": "Preview Available",
+            "default": false
+          },
+          "transparent_preview_available": {
+            "type": "boolean",
+            "title": "Transparent Preview Available",
             "default": false
           },
           "format": {
@@ -749,9 +925,13 @@
                 "$ref": "#/components/schemas/ConvertRequest"
               },
               {
+                "$ref": "#/components/schemas/IconRequest"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Options"
           },
           "upload_bytes": {
             "type": "integer",

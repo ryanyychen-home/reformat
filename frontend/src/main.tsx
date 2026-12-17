@@ -2,6 +2,9 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, type Capabilities, type Job } from './api';
 import { FileQueue, busy, lossy, optionsFor, validOptions, type FileOptions } from './FileQueue';
+import { IconGenerator } from './IconGenerator';
+import { ToolMasonry, ToolNumber } from './ToolMasonry';
+import { ThemeControl } from './ThemeControl';
 import './style.css';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : 'Something went wrong';
@@ -17,6 +20,7 @@ function App() {
   const [uploadProgress, setUploadProgress] = useState('');
   const [dragging, setDragging] = useState(false);
   const [queue, setQueue] = useState(queueHash);
+  const [icons, setIcons] = useState(() => window.location.hash === '#icons');
   const [choices, setChoices] = useState<Record<string, FileOptions>>({});
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<string[]>([]);
@@ -27,6 +31,7 @@ function App() {
   const previewUrls = useRef(new Map<string, string>());
   const revision = useRef(0);
   const dragDepth = useRef(0);
+  const imageJobs = jobs.filter(job => job.operation === 'image_to_image');
   const imageOperations = capabilities?.operations.filter(operation => operation.available && !operation.inputs.includes('pdf')) ?? [];
   const inputs = [...new Set(imageOperations.flatMap(operation => operation.inputs))];
   const merge = (job: Job) => {
@@ -36,10 +41,13 @@ function App() {
   const navigate = (files: boolean) => {
     window.location.hash = files ? 'files' : 'tools';
     setQueue(files);
+    setIcons(false);
   };
 
   useEffect(() => {
     const changed = () => {
+      setIcons(window.location.hash === '#icons');
+      if (window.location.hash === '#icons') setQueue(false);
       if (['#files', '#jobs'].includes(window.location.hash)) setQueue(true);
       else if (['#tools', '#operations', '#top', ''].includes(window.location.hash)) setQueue(false);
     };
@@ -48,8 +56,9 @@ function App() {
   }, []);
   useEffect(() => {
     if (queue) document.getElementById('queue-title')?.focus({ preventScroll: true });
+    if (icons) document.getElementById('icon-title')?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [queue]);
+  }, [queue, icons]);
   useEffect(() => () => { previewUrls.current.forEach(url => URL.revokeObjectURL(url)); }, []);
 
   useEffect(() => {
@@ -89,7 +98,7 @@ function App() {
     };
   }, []);
 
-  async function uploadFiles(files: File[]) {
+  async function uploadFiles(files: File[], operation: "image_to_image" | "app_icons" = "image_to_image") {
     if (!files.length || !connected || uploadLock.current || !capabilities) return;
     const limits = capabilities.limits;
     if (files.length > limits.max_files || files.reduce((sum, file) => sum + file.size, 0) > limits.max_batch_bytes) {
@@ -106,12 +115,13 @@ function App() {
         if (file.size > limits.max_upload_bytes) { errors.push(`${file.name}: file exceeds the upload limit`); continue; }
         try {
           revision.current++;
-          const job = await api.upload(file);
+          const job = await api.upload(file, operation);
           const url = URL.createObjectURL(file);
           previewUrls.current.set(job.id, url);
           setPreviews(previous => ({ ...previous, [job.id]: url }));
           merge(job);
-          navigate(true);
+          if (operation === "app_icons") { window.location.hash = "icons"; setIcons(true); setQueue(false); }
+          else navigate(true);
         } catch (cause) { errors.push(`${file.name}: ${message(cause)}`); }
       }
     } finally {
@@ -169,27 +179,30 @@ function App() {
     catch (cause) { setNotice(message(cause)); }
   }
 
-  return <div className="site-shell" id="top">
+  return <div className={`site-shell ${icons ? 'icon-shell' : ''}`} id="top">
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header">
       <a href="#tools" className="wordmark" aria-label="Reformat home">reformat<span>by uu.</span></a>
-      <nav aria-label="Main navigation"><a href="#tools" aria-current={!queue ? 'page' : undefined}>The tools</a><a href="#files" aria-current={queue ? 'page' : undefined}>Your files{jobs.length > 0 && <span className="nav-file-count">{jobs.length}</span>}</a></nav>
+      <nav aria-label="Main navigation"><a href="#tools" aria-current={!queue && !icons ? 'page' : undefined}>The tools</a><a href="#files" aria-current={queue ? 'page' : undefined}>Your files{imageJobs.length > 0 && <span className="nav-file-count">{imageJobs.length}</span>}</a></nav>
       <span className="badge"><span aria-hidden="true" />Early access</span>
+      <ThemeControl />
     </header>
     <input ref={picker} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.tif,.tiff,.bmp" className="file-picker" aria-label="Choose images" tabIndex={-1} disabled={!connected || !!uploading}
       onChange={event => { void uploadFiles(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
     <main id="main">
       {error && <p role="alert" className="error">{error}. Check the connection and refresh if needed.</p>}
       {notice && <p role="alert" className="error">{notice}</p>}
-      {queue ? <FileQueue retentionSeconds={capabilities?.retention_seconds ?? 3600} jobs={jobs} choices={choices} previews={previews} pending={pending} errors={fileErrors} uploading={uploading} uploadProgress={uploadProgress} connected={connected}
+      {icons ? <IconGenerator capabilities={capabilities} jobs={jobs.filter(job => job.operation === 'app_icons')} connected={connected} uploading={uploading} pending={pending} errors={fileErrors}
+        onUpload={files => void uploadFiles(files, 'app_icons')} onBack={() => navigate(false)} onGenerate={(job, options) => void fileAction(job, () => api.icons(job.id, options))}
+        onDelete={job => void removeFile(job)} onCancel={job => void fileAction(job, () => api.cancel(job.id))} onRetry={job => void fileAction(job, () => api.retry(job.id))} /> : queue ? <FileQueue retentionSeconds={capabilities?.retention_seconds ?? 3600} jobs={imageJobs} choices={choices} previews={previews} pending={pending} errors={fileErrors} uploading={uploading} uploadProgress={uploadProgress} connected={connected}
         onAdd={() => picker.current?.click()} onBack={() => navigate(false)} onOptions={(id, options) => setChoices(previous => ({ ...previous, [id]: options }))}
         onApplySettings={applySettingsToAll} onConvert={convertFiles} onUpload={files => void uploadFiles(files)} onDelete={job => void removeFile(job)} onCancel={job => void fileAction(job, () => api.cancel(job.id))} onRetry={job => void fileAction(job, () => api.retry(job.id))} onZip={files => void downloadZip(files)} /> : <>
       <section className="tools-section" aria-labelledby="operations">
         <div className="section-heading"><div><h1 id="operations">Image & PDF tools</h1><p className="tools-intro">Upload your images. Choose a format. Download the results.</p></div></div>
         {!capabilities && !error && <p role="status">Connecting to Reformat…</p>}
-        <div className="tool-grid">
-          <article className="tool-card tool-images">
-            <div className="card-top"><span className="tool-number">01 /</span><span className="tool-status">Image conversion</span></div>
+        <ToolMasonry>
+          <article className="tool-card tool-images" data-tool="images">
+            <div className="card-top"><ToolNumber id="images" fallback={1} /><span className="tool-status">Image conversion</span></div>
             <h2 className="tool-title">Images</h2>
             <p className="tool-description">Convert still images between formats, including mixed-format batches.</p>
             <button type="button" className={`upload-area upload-entry ${dragging ? 'dragging' : ''}`}
@@ -206,14 +219,21 @@ function App() {
             </button>
             <div className="format-list"><span className="format-label">INPUTS</span><p>{inputs.map(value => value.toUpperCase()).join(' · ') || 'Loading…'}</p></div>
           </article>
-          <article className="tool-card tool-pdf">
-            <div className="card-top"><span className="tool-number">02 /</span><span className="tool-status">Coming soon</span></div>
+          <article className="tool-card tool-pdf" data-tool="pdf">
+            <div className="card-top"><ToolNumber id="pdf" fallback={2} /><span className="tool-status">Coming soon</span></div>
             <h2 className="tool-title">Images ↔ PDF</h2>
             <p className="tool-description">Combine images of different formats into one PDF, or turn PDF pages into images.</p>
             <ul className="tool-actions" aria-label="Planned PDF options"><li>Mix image formats</li><li>Reorder images</li><li>Page size & margins</li><li>Extract PDF pages</li></ul>
             <div className="upload-area"><button type="button" className="upload-button" disabled>Upload images or a PDF<span aria-hidden="true">↑</span></button><p>Mixed-format PDF assembly and PDF page extraction are not available yet.</p></div>
           </article>
-        </div>
+          <article className="tool-card tool-icons" data-tool="icons">
+            <div className="card-top"><ToolNumber id="icons" fallback={3} /><span className="tool-status">App assets</span></div>
+            <h2 className="tool-title">App icons</h2>
+            <p className="tool-description">Turn one image into a complete set of icon sizes. Select Web/PWA, iOS, Android, or a combination.</p>
+            <ul className="tool-actions"><li>Platform size presets</li><li>Fit, crop & padding</li><li>Background color</li><li>One organized ZIP</li></ul>
+            <button className="upload-button" onClick={() => { window.location.hash = 'icons'; setIcons(true); setQueue(false); }}>Create app icons <span aria-hidden="true">↗</span></button>
+          </article>
+        </ToolMasonry>
       </section>
       </>}
     </main>

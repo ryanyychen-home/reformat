@@ -3,7 +3,7 @@ import re
 import shutil
 import time
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import unquote
 from uuid import UUID, uuid4
 from zipfile import ZIP_STORED, ZipFile
@@ -12,7 +12,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 
 from reformat.api.downloads import FullDownloadResponse
 from reformat.api.routes import Owner, get_job
-from reformat.schemas import ConvertRequest, DownloadRequest, Job
+from reformat.schemas import ConvertRequest, DownloadRequest, IconRequest, Job
 
 router = APIRouter(prefix="/api")
 
@@ -43,6 +43,9 @@ async def upload(
     request: Request,
     owner: Owner,
     filename: Annotated[str, Header(alias="X-Filename", max_length=1000)] = "image",
+    operation: Annotated[
+        Literal["image_to_image", "app_icons"], Header(alias="X-Operation")
+    ] = "image_to_image",
 ):
     """Stream one file without multipart buffering; each file has its own durable job."""
     service, settings = request.app.state.service, request.app.state.settings
@@ -74,7 +77,7 @@ async def upload(
                     (
                         job_id,
                         owner,
-                        "image_to_image",
+                        operation,
                         "queued",
                         now,
                         now + settings.job_ttl_seconds,
@@ -131,7 +134,11 @@ def estimate(job_id: UUID, payload: ConvertRequest, request: Request, owner: Own
     service = request.app.state.service
     with service.lock:
         job = get_job(job_id, request, owner)
-        if not job.image or job.status in ("queued", "running"):
+        if (
+            job.operation != "image_to_image"
+            or not job.image
+            or job.status in ("queued", "running")
+        ):
             raise HTTPException(409, "Wait for image processing to finish")
         if payload.output_format not in job.image.outputs:
             raise HTTPException(422, "Output format is unavailable for this image")
@@ -140,9 +147,20 @@ def estimate(job_id: UUID, payload: ConvertRequest, request: Request, owner: Own
 
 @router.post("/jobs/{job_id}/convert", response_model=Job, status_code=202, max_body_size=65536)
 def convert(job_id: UUID, payload: ConvertRequest, request: Request, owner: Owner):
+    return enqueue_conversion(job_id, payload, request, owner, "image_to_image")
+
+
+@router.post("/jobs/{job_id}/icons", response_model=Job, status_code=202, max_body_size=65536)
+def icons(job_id: UUID, payload: IconRequest, request: Request, owner: Owner):
+    return enqueue_conversion(job_id, payload, request, owner, "app_icons")
+
+
+def enqueue_conversion(job_id, payload, request, owner, operation):
     service = request.app.state.service
     with service.lock:
         job = get_job(job_id, request, owner)
+        if job.operation != operation:
+            raise HTTPException(409, "Choose a file uploaded for this tool")
         estimating = str(job_id) in service.estimate_active
         if job.status in ("queued", "running") or (
             str(job_id) in service.active and not estimating
@@ -153,7 +171,7 @@ def convert(job_id: UUID, payload: ConvertRequest, request: Request, owner: Owne
         service.estimate_pending.pop(str(job_id), None)
         if not job.image:
             raise HTTPException(409, "Upload and validate an image first")
-        if payload.output_format not in job.image.outputs:
+        if operation == "image_to_image" and payload.output_format not in job.image.outputs:
             raise HTTPException(422, "Output format is unavailable for this image")
         if service.pending_count() >= service.settings.max_queued_jobs:
             raise HTTPException(429, "Conversion queue is full")
@@ -278,20 +296,22 @@ def download_zip(payload: DownloadRequest, request: Request, owner: Owner):
 @router.get(
     "/jobs/{job_id}/preview",
     response_class=Response,
-    responses={200: {"content": {"image/jpeg": {}}}},
+    responses={200: {"content": {"image/jpeg": {}, "image/png": {}}}},
 )
-def preview(job_id: UUID, request: Request, owner: Owner):
+def preview(job_id: UUID, request: Request, owner: Owner, transparent: bool = False):
     service = request.app.state.service
     with service.lock:
         job = get_job(job_id, request, owner)
-        path = service.storage.job_dir(job.id) / "preview.jpg"
+        path = service.storage.job_dir(job.id) / (
+            "preview-alpha.png" if transparent else "preview.jpg"
+        )
         if not job.image or not path.is_file():
             raise HTTPException(404, "Preview is not available yet")
-        if path.stat().st_size > 128 * 1024:
+        if path.stat().st_size > (384 if transparent else 128) * 1024:
             raise HTTPException(404, "Preview is unavailable")
         # Read the tiny snapshot under the lock to coordinate with expiration/deletion.
         return Response(
             path.read_bytes(),
-            media_type="image/jpeg",
+            media_type="image/png" if transparent else "image/jpeg",
             headers={"Content-Disposition": "inline", "Cache-Control": "no-store"},
         )

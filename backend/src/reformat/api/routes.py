@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from reformat.conversions.app_icons import PRESETS
 from reformat.conversions.codecs import supported_inputs
 from reformat.conversions.registry import OPERATIONS
 from reformat.schemas import Capabilities, Error, Health, Job, JobList, SessionInfo
@@ -36,6 +37,10 @@ def health(request: Request):
 def capabilities(request: Request):
     operations = [operation.model_copy(deep=True) for operation in OPERATIONS]
     for operation in operations:
+        if operation.id == "app_icons":
+            operation.available = True
+            operation.reason = "Platform icon bundles are available"
+            operation.inputs = supported_inputs()
         if operation.id in ("image_to_image", "heic_to_image"):
             operation.available = True
             operation.reason = "Still-image conversion is available"
@@ -49,6 +54,7 @@ def capabilities(request: Request):
         retention_seconds=request.app.state.settings.job_ttl_seconds,
         operations=operations,
         limits=request.app.state.settings.public_limits(),
+        icon_presets=PRESETS,
     )
 
 

@@ -24,16 +24,25 @@ class Operation(BaseModel):
     reason: str = "Conversion handler is scaffolded and not yet implemented."
 
 
+class IconPreset(BaseModel):
+    id: Literal["web", "ios", "android"]
+    title: str
+    description: str
+    sizes: list[int]
+
+
 class Capabilities(BaseModel):
     stage: Literal["image_conversions"] = "image_conversions"
     uploads_enabled: bool = False
     retention_seconds: int = 3600
     operations: list[Operation]
     limits: dict[str, int]
+    icon_presets: list[IconPreset] = []
 
 
 class ImageInfo(BaseModel):
     preview_available: bool = False
+    transparent_preview_available: bool = False
     format: str
     width: int
     height: int
@@ -50,6 +59,15 @@ class ConvertRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     output_format: Literal["jpg", "png", "webp", "avif", "heic", "tiff", "bmp"]
     quality: int = Field(default=85, ge=1, le=100)
+
+
+class IconRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    output_format: Literal["zip"] = "zip"
+    platforms: list[Literal["web", "ios", "android"]] = Field(min_length=1, max_length=3)
+    fit: Literal["contain", "cover"] = "contain"
+    padding: int = Field(default=10, ge=0, le=30)
+    background: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 class SizeEstimate(BaseModel):
@@ -74,7 +92,7 @@ class Job(BaseModel):
     phase: Literal["upload", "inspect", "convert"] = "inspect"
     image: ImageInfo | None = None
     output: Output | None = None
-    options: ConvertRequest | None = None
+    options: ConvertRequest | IconRequest | None = None
     upload_bytes: int = 0
     generation: int = 0
     downloaded_at: float | None = None

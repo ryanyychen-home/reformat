@@ -59,14 +59,17 @@ same conversion pipeline. Output choices are enabled only after encoding and dec
 pixels with that codec at runtime; HEIC is offered as an output when its encoder is available.
 Animation and multipage TIFF/HEIF are rejected rather than silently losing frames/pages.
 
-SVG rasterization, ICO creation, resizing, Images → PDF and PDF → images remain planned.
+SVG rasterization, standalone resizing, Images → PDF and PDF → images remain planned.
+Multi-resolution ICO creation is implemented within the app icon generator.
 CairoSVG, ReportLab and pypdfium2 are installed for those future operations. pyvips remains
 deferred pending measurements. Converter modules stay organized by operation family;
 frontend users never have to select a HEIC-specific converter.
 
 ## Interface decisions
 
-Keep two blocks: **Images** and **Images ↔ PDF**. The latter will support mixing formats such
+The tools page contains **Images**, **Images ↔ PDF**, and **App icons**, in that order.
+Cards use a responsive masonry grid; their numbers follow top-edge position, then left-to-right
+position for ties. Images ↔ PDF will support mixing formats such
 as JPG + PNG + HEIC into one PDF, preserving/reordering images with page size, margins and
 orientation controls, plus extraction of selected PDF pages as images. Its upload control
 stays disabled until implemented. General image conversion uses the working Images block.
@@ -142,3 +145,44 @@ normal worker memory/pixel limits. There is one pending setting per job and a bo
 512-entry in-memory cache keyed by job, format, and effective quality. Only numeric
 estimate metadata is retained; encoded samples are discarded. Estimates never replace
 converted outputs or change job status. Ownership and expiry checks apply to requests.
+
+## App icon generator
+
+`app_icons` is a separate upload/workspace operation using the same validation,
+private previews, SQLite queue, worker limits, ownership checks, expiration, and
+consume-on-download behavior as image conversions. Users select any combination
+of Web/PWA, iOS/iPadOS, and Android presets, plus fit/crop, 0–30% padding, and a
+background color. Sources smaller than the largest selected export get an upscale
+warning. Every size is rendered from the original decoded pixels, never from the
+192 px thumbnail. The worker writes a bounded `converted.zip`, with no retained
+intermediate PNG files.
+
+Web exports include 16/32/48 px PNGs and multi-resolution ICO, a 180 px Apple touch
+icon, 192/512 px PWA icons and separate opaque maskable variants, a manifest, and
+HTML integration snippets. iOS exports a classic opaque PNG AppIcon asset catalog
+and 1024 px marketing image. Android exports launcher densities 48–192 px, adaptive
+foreground layers 108–432 px with XML/background resources, and a 512 px Play image.
+Maskable/adaptive square artwork is inset within the platform's circular safe zone.
+No corners are pre-rounded. iOS Icon Composer layered appearances and Android
+monochrome/themed artwork still require separate design.
+
+Preset references: [Apple app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons/),
+[Apple asset catalogs](https://developer.apple.com/documentation/xcode/configuring-your-app-icon),
+[Android launcher resources](https://developer.android.com/agents/skills/migration/ios-to-android/references/resources-and-assets),
+and [PWA manifest icons](https://web.dev/learn/pwa/web-app-manifest).
+
+
+The icon workspace includes an immediate canvas preview for padding, background, and
+fit/crop, with standard, transparent web, maskable, and Android adaptive views. A private
+metadata-free RGBA thumbnail (at most 256 × 256 / 384 KiB) preserves source transparency;
+existing uploads receive it through low-priority preview repair. The browser loads this
+thumbnail once and redraws locally when settings change, without conversion requests.
+Full-resolution originals are used for exports. Preview thumbnails expire with the source.
+
+
+The header offers an animated three-button Light / System / Dark switch at all screen
+sizes. The preference is stored locally, synchronized across tabs, and applied before
+rendering to avoid a theme flash. System mode responds to device appearance changes;
+reduced-motion settings disable the sliding highlight. Light mode retains pastel tool
+cards. Dark mode uses slate surfaces, mint/violet/blue card accents, and distinct amber
+actions. Theme changes do not alter source pixels or the icon export background setting.

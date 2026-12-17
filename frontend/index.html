@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Self-hosted image and PDF conversion." />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (() => {
+        let theme = 'system';
+        try {
+          const saved = localStorage.getItem('reformat.theme');
+          if (saved === 'light' || saved === 'dark') theme = saved;
+        } catch {}
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.colorMode = theme === 'system'
+          ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : theme;
+      })();
+    </script>
     <title>Reformat</title>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>

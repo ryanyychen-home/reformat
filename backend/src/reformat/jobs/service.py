@@ -130,6 +130,8 @@ class JobService:
                             if (
                                 job.image.preview_available
                                 and (self.storage.job_dir(job.id) / "preview.jpg").is_file()
+                                and job.image.transparent_preview_available
+                                and (self.storage.job_dir(job.id) / "preview-alpha.png").is_file()
                             ):
                                 continue
                             self.preview_attempts.add(job.id)
@@ -222,7 +224,11 @@ class JobService:
                             raise ValueError("Invalid worker output filename")
                         if output:
                             output.size = (directory / "outputs" / output.filename).stat().st_size
-                            output.media_type = FORMATS[job.options.output_format][1]
+                            output.media_type = (
+                                "application/zip"
+                                if job.options.output_format == "zip"
+                                else FORMATS[job.options.output_format][1]
+                            )
                             if output.size > limits["max_output_bytes"]:
                                 raise ValueError("Output exceeds the size limit")
                         self.db.update(

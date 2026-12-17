@@ -46,4 +46,11 @@ OPERATIONS = [
         outputs=["ico"],
         settings=["sizes", "background"],
     ),
+    Operation(
+        id="app_icons",
+        title="App icon generator",
+        inputs=RASTER + ["heic", "heif"],
+        outputs=["zip"],
+        settings=["platforms", "fit", "padding", "background"],
+    ),
 ]

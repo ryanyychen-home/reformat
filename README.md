@@ -12,7 +12,13 @@ never downloaded. Failed/interrupted transfers retain results for retry. Origina
 available for reconversion until expiration. Delete removes both immediately. Temporary
 file storage should be excluded from backups.
 
-SVG, ICO creation, resizing and Images ↔ PDF are still planned. Animated and multipage images
+The App icons tool turns one raster source into a ZIP for selected Web/PWA,
+iOS/iPadOS and Android platforms. It includes multi-size favicons, PNG assets,
+platform configuration files and setup instructions. Fit/crop, padding and background
+color are configurable. iOS exports classic PNG assets; Icon Composer appearances and
+Android themed monochrome art require separate design.
+
+Standalone SVG rasterization, general resizing and Images ↔ PDF are still planned. Animated and multipage images
 are rejected. Orientation correction and metadata removal are automatic; JPG/BMP use a white
 background for transparency. Images are normalized to 8-bit RGB(A); see the color limitations
 in [architecture](docs/architecture.md).
