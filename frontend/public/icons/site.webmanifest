@@ -1,0 +1,36 @@
+{
+  "name": "re.fmt",
+  "short_name": "re.fmt",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e5edf8",
+  "theme_color": "#e5edf8",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "description": "Image conversion and app icon tools",
+  "scope": "/"
+}

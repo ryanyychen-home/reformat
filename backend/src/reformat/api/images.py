@@ -12,6 +12,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 
 from reformat.api.downloads import FullDownloadResponse
 from reformat.api.routes import Owner, get_job
+from reformat.conversions.codecs import FORMATS
 from reformat.schemas import ConvertRequest, DownloadRequest, IconRequest, Job
 
 router = APIRouter(prefix="/api")
@@ -140,6 +141,8 @@ def estimate(job_id: UUID, payload: ConvertRequest, request: Request, owner: Own
             or job.status in ("queued", "running")
         ):
             raise HTTPException(409, "Wait for image processing to finish")
+        if payload.output_format == "svg":
+            raise HTTPException(422, "Trace size is available after conversion")
         if payload.output_format not in job.image.outputs:
             raise HTTPException(422, "Output format is unavailable for this image")
         return service.request_estimate(job, payload)
@@ -161,6 +164,10 @@ def enqueue_conversion(job_id, payload, request, owner, operation):
         job = get_job(job_id, request, owner)
         if job.operation != operation:
             raise HTTPException(409, "Choose a file uploaded for this tool")
+        if operation == "image_to_image" and payload.preserve_original:
+            if not job.image or payload.output_format != job.image.format:
+                raise HTTPException(422, "Original download must match the input format")
+            return job
         estimating = str(job_id) in service.estimate_active
         if job.status in ("queued", "running") or (
             str(job_id) in service.active and not estimating
@@ -212,7 +219,16 @@ def retry(job_id: UUID, request: Request, owner: Owner):
         return service.db.get_job(str(job_id), owner)
 
 
-def snapshot(request: Request, owner: str, job_ids: list[str], archive: bool):
+def snapshot(
+    request: Request,
+    owner: str,
+    job_ids: list[str],
+    archive: bool,
+    original_ids: list[str] | None = None,
+):
+    originals = set(original_ids or [])
+    if not originals.issubset(job_ids):
+        raise HTTPException(422, "Original files must be included in the download")
     service = request.app.state.service
     with service.lock:
         if len(job_ids) > service.settings.max_files:
@@ -223,10 +239,13 @@ def snapshot(request: Request, owner: str, job_ids: list[str], archive: bool):
                 job = get_job(UUID(value), request, owner)
             except ValueError:
                 raise HTTPException(404, "Job not found") from None
-            if job.status != "succeeded" or not job.output:
+            if value in originals:
+                if not job.image or job.operation != "image_to_image":
+                    raise HTTPException(409, "Validated original is not available")
+            elif job.status != "succeeded" or not job.output:
                 raise HTTPException(409, "Conversion output is not ready")
             jobs.append(job)
-        total = sum(job.output.size for job in jobs)
+        total = sum(job.upload_bytes if job.id in originals else job.output.size for job in jobs)
         if total > service.settings.max_output_bytes:
             raise HTTPException(413, "Combined download exceeds the output size limit")
         downloads = service.storage.root.parent / "downloads"
@@ -237,13 +256,20 @@ def snapshot(request: Request, owner: str, job_ids: list[str], archive: bool):
         try:
 
             def source(job):
+                if job.id in originals:
+                    return service.storage.job_dir(job.id) / "uploads" / "source"
                 # Never trust a persisted manifest as an arbitrary filesystem path.
                 if job.output.filename != f"converted.{job.options.output_format}":
                     raise HTTPException(404, "Output not found")
                 return service.storage.job_dir(job.id) / "outputs" / job.output.filename
 
             def name(job):
-                return f"{Path(safe_filename(job.filename)).stem}.{job.options.output_format}"
+                if job.id in originals:
+                    return safe_filename(job.filename)
+                stem = Path(safe_filename(job.filename)).stem
+                if job.operation == "app_icons":
+                    return f"reformat-{stem}-iconpack.zip"
+                return f"{stem}.{job.options.output_format}"
 
             if archive:
                 with ZipFile(destination, "w", compression=ZIP_STORED) as bundle:
@@ -251,10 +277,25 @@ def snapshot(request: Request, owner: str, job_ids: list[str], archive: bool):
                         bundle.write(source(job), arcname=f"{index:02d}-{name(job)}")
                 if destination.stat().st_size > service.settings.max_output_bytes:
                     raise HTTPException(413, "ZIP exceeds the output size limit")
-                media_type, filename = "application/zip", "reformat-images.zip"
+                formats = {
+                    job.image.format if job.id in originals else job.options.output_format
+                    for job in jobs
+                }
+                suffix = next(iter(formats)) if len(formats) == 1 else "mixed"
+                media_type = "application/zip"
+                filename = f"reformat-images-{suffix}.zip"
             else:
                 shutil.copyfile(source(jobs[0]), destination)
-                media_type, filename = jobs[0].output.media_type, name(jobs[0])
+                media_type = (
+                    (
+                        "image/svg+xml"
+                        if jobs[0].image.format == "svg"
+                        else FORMATS[jobs[0].image.format][1]
+                    )
+                    if jobs[0].id in originals
+                    else jobs[0].output.media_type
+                )
+                filename = name(jobs[0])
         except BaseException:
             destination.unlink(missing_ok=True)
             raise
@@ -264,10 +305,15 @@ def snapshot(request: Request, owner: str, job_ids: list[str], archive: bool):
             if completed:
                 with service.lock:
                     for job in jobs:
+                        if job.id in originals:
+                            continue
                         current = service.db.get_job(job.id, owner, include_expired=True)
                         # A newer conversion may have completed while this snapshot was streaming.
                         if current and current.output and current.generation == job.generation:
                             source(current).unlink(missing_ok=True)
+                            (service.storage.job_dir(job.id) / "outputs" / "preview.png").unlink(
+                                missing_ok=True
+                            )
                             service.db.update(
                                 job.id,
                                 status=current.status,
@@ -284,13 +330,13 @@ def snapshot(request: Request, owner: str, job_ids: list[str], archive: bool):
 
 
 @router.get("/jobs/{job_id}/download")
-def download(job_id: UUID, request: Request, owner: Owner):
-    return snapshot(request, owner, [str(job_id)], False)
+def download(job_id: UUID, request: Request, owner: Owner, original: bool = False):
+    return snapshot(request, owner, [str(job_id)], False, [str(job_id)] if original else [])
 
 
 @router.post("/downloads", max_body_size=65536)
 def download_zip(payload: DownloadRequest, request: Request, owner: Owner):
-    return snapshot(request, owner, payload.job_ids, True)
+    return snapshot(request, owner, payload.job_ids, True, payload.original_ids)
 
 
 @router.get(
@@ -298,20 +344,42 @@ def download_zip(payload: DownloadRequest, request: Request, owner: Owner):
     response_class=Response,
     responses={200: {"content": {"image/jpeg": {}, "image/png": {}}}},
 )
-def preview(job_id: UUID, request: Request, owner: Owner, transparent: bool = False):
+def preview(
+    job_id: UUID,
+    request: Request,
+    owner: Owner,
+    transparent: bool = False,
+    large: bool = False,
+    converted: bool = False,
+    generation: int | None = None,
+):
     service = request.app.state.service
     with service.lock:
         job = get_job(job_id, request, owner)
+        if converted and (
+            not job.output
+            or not job.output.preview_available
+            or job.status != "succeeded"
+            or generation != job.generation
+        ):
+            raise HTTPException(404, "Converted preview is not available")
         path = service.storage.job_dir(job.id) / (
-            "preview-alpha.png" if transparent else "preview.jpg"
+            "outputs/preview.png"
+            if converted
+            else "preview-large.png"
+            if large
+            else "preview-alpha.png"
+            if transparent
+            else "preview.jpg"
         )
         if not job.image or not path.is_file():
             raise HTTPException(404, "Preview is not available yet")
-        if path.stat().st_size > (384 if transparent else 128) * 1024:
+        limit_kb = 5120 if large or converted else 384 if transparent else 128
+        if path.stat().st_size > limit_kb * 1024:
             raise HTTPException(404, "Preview is unavailable")
         # Read the tiny snapshot under the lock to coordinate with expiration/deletion.
         return Response(
             path.read_bytes(),
-            media_type="image/png" if transparent else "image/jpeg",
+            media_type="image/png" if transparent or large or converted else "image/jpeg",
             headers={"Content-Disposition": "inline", "Cache-Control": "no-store"},
         )

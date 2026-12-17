@@ -41,13 +41,20 @@ def capabilities(request: Request):
             operation.available = True
             operation.reason = "Platform icon bundles are available"
             operation.inputs = supported_inputs()
-        if operation.id in ("image_to_image", "heic_to_image"):
+        if operation.id in ("image_to_image", "heic_to_image", "svg_to_image"):
             operation.available = True
             operation.reason = "Still-image conversion is available"
             operation.inputs = (
-                supported_inputs() if operation.id == "image_to_image" else ["heic", "heif"]
+                supported_inputs()
+                if operation.id == "image_to_image"
+                else ["svg"]
+                if operation.id == "svg_to_image"
+                else ["heic", "heif"]
             )
-            operation.outputs = list(request.app.state.service.outputs)
+            operation.outputs = [
+                output for output in request.app.state.service.outputs
+                if operation.id != "svg_to_image" or output != "svg"
+            ]
             operation.settings = ["quality", "auto_orient", "strip_metadata", "white_background"]
     return Capabilities(
         uploads_enabled=True,

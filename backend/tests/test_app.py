@@ -53,6 +53,7 @@ def test_capabilities_are_honest(app):
             "image_to_image",
             "heic_to_image",
             "app_icons",
+            "svg_to_image",
         }
         assert client.get("/api/jobs").status_code == 401
         client.post("/api/session")

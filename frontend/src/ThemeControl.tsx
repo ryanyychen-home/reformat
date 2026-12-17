@@ -15,7 +15,9 @@ export function ThemeControl() {
     const preference = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       document.documentElement.dataset.theme = theme;
-      document.documentElement.dataset.colorMode = theme === 'system' ? preference.matches ? 'dark' : 'light' : theme;
+      const mode = theme === 'system' ? preference.matches ? 'dark' : 'light' : theme;
+      document.documentElement.dataset.colorMode = mode;
+
     };
     apply();
     preference.addEventListener('change', apply);

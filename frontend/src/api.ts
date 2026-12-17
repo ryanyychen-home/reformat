@@ -39,14 +39,18 @@ export const api = {
   cancel: (id: string) => request<Job>(`/jobs/${id}/cancel`, { method: 'POST' }),
   retry: (id: string) => request<Job>(`/jobs/${id}/retry`, { method: 'POST' }),
   delete: (id: string) => request<void>(`/jobs/${id}`, { method: 'DELETE' }),
-  zip: async (ids: string[]) => {
+  zip: async (ids: string[], originalIds: string[] = []) => {
     const response = await checked(await fetch('/api/downloads', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ job_ids: ids }),
+      body: JSON.stringify({ job_ids: ids, original_ids: originalIds }),
     }));
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
-    link.href = url; link.download = 'reformat-images.zip'; link.click();
+    link.href = url;
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const encoded = disposition.match(/filename\*=utf-8''([^;]+)/i);
+    const plain = disposition.match(/filename="([^"]+)"/i);
+    link.download = encoded ? decodeURIComponent(encoded[1]) : plain?.[1] ?? 'reformat-images.zip'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 };

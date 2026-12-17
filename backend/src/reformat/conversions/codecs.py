@@ -49,10 +49,18 @@ def supported_outputs() -> tuple[str, ...]:
         except Exception:
             # A registered plugin does not guarantee an available encoder.
             continue
+    try:
+        import vtracer
+
+        svg = vtracer.convert_pixels(bytes([255, 0, 0, 255]) * 256, 16, 16)
+        if "<svg" in svg:
+            supported.append("svg")
+    except Exception:
+        pass
     return tuple(supported)
 
 
 def supported_inputs() -> list[str]:
     register_heif_opener()
     Image.init()
-    return [name for name, (codec, _) in FORMATS.items() if codec in Image.OPEN] + ["heif"]
+    return [name for name, (codec, _) in FORMATS.items() if codec in Image.OPEN] + ["heif", "svg"]

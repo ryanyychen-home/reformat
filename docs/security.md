@@ -33,9 +33,10 @@ No extension check, file signature or antivirus scan establishes that a file is 
    pages without executing actions/scripts or following attachments. Build image-to-PDF
    output from decoded pixels rather than copying uploaded PDF structures. Rasterization is
    not proof against decoder exploits.
-6. **Publish only new outputs.** Re-encode decoded images into fresh files with an explicit
+6. **Keep downloads private.** Re-encode decoded images into fresh files with an explicit
    metadata policy. Use UUID directories and generated filenames outside the static web root.
-   Never serve originals as public static assets. Downloads require the session owner,
+   Never serve originals as public static assets. Explicit original downloads are owner-checked
+   attachments and preserve the uploaded bytes and metadata; they are not sanitized outputs. Downloads require the session owner,
    unexpired job and output-manifest membership; use safe MIME types, attachment disposition
    and nosniff. Do not put tokens in URLs or logs. Enforce same-origin mutations/CSRF protection.
 7. **Operate the boundary.** Patch native codecs/base images promptly, scan dependencies and
@@ -72,7 +73,17 @@ and operational monitoring remain potential improvements; they are not implement
 and depend on correct trusted-proxy IP handling. Production disables Uvicorn proxy rewriting
 and accepts Cloudflare client IP headers only from the explicitly configured pod CIDR,
 behind the Traefik-only NetworkPolicy and existing Cloudflare tunnel. A determined public attacker can use multiple
-IPs/cookies, so per-session quotas alone are insufficient. SVG/PDF remain disabled.
+IPs/cookies, so per-session quotas alone are insufficient. PDF remains disabled.
+
+Static SVG input uses a deliberately restricted element/attribute subset, a 5 MiB XML cap,
+10,000-element and 32-level depth bounds, and bounded viewport dimensions/pixels. DefusedXML
+rejects DTDs, entities and external references. Scripts, event handlers, foreignObject, images,
+use, stylesheets, filters, animation and foreign namespaces are rejected. Only local fragment
+URLs are accepted; a deny-all renderer fetcher additionally blocks network/local-file loads.
+SVG originals are never displayed inline: all previews are bounded, metadata-free PNGs.
+Raster tracing passes decoded RGBA pixels to vtracer, capped at 768 pixels on the long edge
+and 32 colors, within the existing supervised worker. Generated SVG passes the same validator.
+These restrictions reduce input surface; they do not replace process/container containment.
 
 References: [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html),
 [CairoSVG security releases](https://github.com/Kozea/CairoSVG/releases),

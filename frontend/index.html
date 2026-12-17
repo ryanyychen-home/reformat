@@ -12,13 +12,19 @@
           const saved = localStorage.getItem('reformat.theme');
           if (saved === 'light' || saved === 'dark') theme = saved;
         } catch {}
+        document.documentElement.dataset.tool = location.hash === '#icons' ? 'icons' : ['#files', '#jobs'].includes(location.hash) ? 'images' : 'tools';
         document.documentElement.dataset.theme = theme;
         document.documentElement.dataset.colorMode = theme === 'system'
           ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
           : theme;
       })();
     </script>
-    <title>Reformat</title>
+    <link rel="icon" href="/icons/favicon.ico?v=coastal" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="/icons/icon-32.png?v=coastal" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=coastal" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=coastal" />
+    <link rel="manifest" href="/icons/site.webmanifest" />
+    <title>re.fmt</title>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

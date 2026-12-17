@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Capabilities, IconRequest, Job } from './api';
-import { busy } from './FileQueue';
+import { busy, DownloadIcon, TrashIcon } from './FileQueue';
 import { IconPreview } from './IconPreview';
 
 type Props = {
@@ -34,7 +34,7 @@ export function IconGenerator(props: Props) {
   return <section className="icon-page" aria-labelledby="icon-title">
     <button className="back-link" onClick={props.onBack}>← All tools</button>
     <div className="icon-heading"><div><h1 id="icon-title" tabIndex={-1}>App icon generator</h1><p>Choose platforms, adjust your icon, and download.</p></div></div>
-    <input ref={picker} className="file-picker" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.tif,.tiff,.bmp" aria-label="Icon source image" tabIndex={-1} disabled={!props.connected || !!props.uploading} onChange={event => { add(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
+    <input ref={picker} className="file-picker" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.tif,.tiff,.bmp,.svg" aria-label="Icon source image" tabIndex={-1} disabled={!props.connected || !!props.uploading} onChange={event => { add(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
     <div className="icon-workspace">
       <div className="icon-source-panel">
         <button className={`icon-source-drop ${job ? 'has-source' : ''} ${dragging ? 'dragging' : ''}`} disabled={!props.connected || !!props.uploading} onClick={() => picker.current?.click()}
@@ -46,7 +46,7 @@ export function IconGenerator(props: Props) {
         </button>
         {job && <div className="icon-source-details"><strong>{job.filename}</strong><p>{job.image ? `${job.image.width} × ${job.image.height} · ${job.image.format.toUpperCase()}` : 'Checking image…'}</p></div>}
         {props.jobs.length > 1 && <div className="file-settings"><label htmlFor="icon-source-select">Previous uploads</label><select id="icon-source-select" value={job?.id ?? ''} onChange={event => setSelected(event.target.value)}>{props.jobs.map(item => <option value={item.id} key={item.id}>{item.filename}</option>)}</select></div>}
-        <details className="icon-upload-help"><summary>Formats & file limits</summary><p className="icon-hint">PNG with transparency works well for logos. All supported raster image formats are accepted. {props.capabilities ? `Maximum ${Math.floor(props.capabilities.limits.max_upload_bytes / 1048576)} MiB / ${props.capabilities.limits.max_decoded_pixels / 1000000} megapixels.` : ''}</p></details>
+        <details className="icon-upload-help"><summary>Formats & file limits</summary><p className="icon-hint">PNG with transparency works well for logos. Supported raster formats and self-contained static SVGs are accepted. {props.capabilities ? `Maximum ${Math.floor(props.capabilities.limits.max_upload_bytes / 1048576)} MiB / ${props.capabilities.limits.max_decoded_pixels / 1000000} megapixels.` : ''}</p></details>
       </div>
       <div className="icon-platform-panel">
         <fieldset className="icon-platforms" disabled={locked || !props.connected}><legend>Platforms</legend>{presets.map(preset => <label className={`icon-platform ${options.platforms.includes(preset.id) ? 'selected' : ''}`} key={preset.id}><input type="checkbox" checked={options.platforms.includes(preset.id)} onChange={event => setOptions(previous => ({ ...previous, platforms: event.target.checked ? [...previous.platforms, preset.id] : previous.platforms.filter(value => value !== preset.id) }))} /><span><strong>{preset.title}</strong><small>{preset.description}</small></span></label>)}</fieldset>
@@ -63,14 +63,19 @@ export function IconGenerator(props: Props) {
         <p className="icon-hint">Preview uses a thumbnail. Downloads are rendered from your full-resolution original.</p>
       </div>
       <div className="icon-export-panel">
-        <div className="icon-size-summary"><strong>{selectedPresets.length ? 'Included pixel sizes' : 'Select at least one platform'}</strong><div>{sizes.map(size => <span key={size}>{size} × {size}</span>)}</div><p>PNG assets, platform configuration files, and setup instructions in one ZIP.{options.platforms.includes('web') ? ' Includes a multi-size favicon.ico.' : ''}</p></div>
-        {job?.image && largest > Math.min(job.image.width, job.image.height) && <p className="icon-warning" role="status">Your source is smaller than {largest} × {largest}. Larger icons will be upscaled; this cannot add detail.</p>}
-        {job && <div className="icon-result" role="status">{locked ? job.status === 'queued' ? 'Queued…' : job.phase === 'convert' ? 'Generating icon pack…' : 'Checking image…' : job.output && changed ? 'Settings changed · please regenerate' : downloadable ? `Icon pack ready · ${(job.output!.size / 1024).toFixed(0)} KB` : job.downloaded_at ? 'Downloaded · pack deleted. Generate again using your retained original.' : job.image ? 'Ready to generate your icon pack.' : job.error ?? 'Checking image…'}</div>}
-        {job && (props.errors[job.id] || job.error) && <p className="job-error" role="alert">{props.errors[job.id] || job.error}</p>}
-        <div className="icon-actions"><button className="convert-button" disabled={!job?.image || !options.platforms.length || locked || !props.connected} onClick={() => job && props.onGenerate(job, options)}>Generate icons <span aria-hidden="true">↗</span></button>
-          {downloadable && <a className="icon-download" href={`/api/jobs/${job.id}/download`}>Download icon pack <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m3-5 5 5 5-5M12 15V3" /></svg></a>}
-          {job && (busy(job) ? <button className="outline-button" onClick={() => props.onCancel(job)}>Cancel</button> : <><button className="icon-remove" disabled={locked} onClick={() => props.onDelete(job)}>Remove source</button>{!job.image && ['failed', 'cancelled', 'interrupted'].includes(job.status) && <button className="outline-button" onClick={() => props.onRetry(job)}>Retry</button>}</>)}
+        <div className="icon-export-toolbar">
+          <div className="icon-export-feedback"><h2>Icon pack</h2><p className="icon-export-platforms">{selectedPresets.map(preset => preset.title).join(' · ') || 'Select at least one platform'}</p>
+        {job && <div className="icon-result" role="status">{locked ? job.status === 'queued' ? 'Queued…' : job.phase === 'convert' ? 'Generating icon pack…' : 'Checking image…' : job.output && changed ? 'Settings changed · please regenerate' : downloadable ? `Icon pack ready · ${(job.output!.size / 1024).toFixed(0)} KB` : job.downloaded_at ? 'Downloaded · generate a new pack to download again.' : job.image ? 'Ready to generate your icon pack.' : job.error ?? 'Checking image…'}</div>}
+          </div>
+          <div className="icon-actions"><button className="convert-button" disabled={!job?.image || !options.platforms.length || locked || !props.connected} onClick={() => job && props.onGenerate(job, options)}>Generate icons <span aria-hidden="true">↗</span></button>
+            {downloadable && props.connected ? <a className="icon-download" href={`/api/jobs/${job.id}/download`} aria-label="Download icon pack" title="Download icon pack"><DownloadIcon /></a> : <button className="icon-download" disabled aria-label="Download icon pack" title="Generate icons with the current settings to download"><DownloadIcon /></button>}
+            {job && <button className="trash-button" aria-label="Remove source" title="Remove source" disabled={locked} onClick={() => props.onDelete(job)}><TrashIcon /></button>}
+            {job && (busy(job) ? <button className="outline-button" onClick={() => props.onCancel(job)}>Cancel</button> : !job.image && ['failed', 'cancelled', 'interrupted'].includes(job.status) && <button className="outline-button" disabled={locked} onClick={() => props.onRetry(job)}>Retry</button>)}
+          </div>
         </div>
+        {job?.image && job.image.format !== 'svg' && largest > Math.min(job.image.width, job.image.height) && <p className="icon-warning" role="status">Your source is smaller than {largest} × {largest}. Larger icons will be upscaled; this cannot add detail.</p>}
+        {job && (props.errors[job.id] || job.error) && <p className="job-error" role="alert">{props.errors[job.id] || job.error}</p>}
+        <details className="icon-size-summary"><summary>Included pixel sizes <span>{sizes.length} sizes</span></summary><div>{sizes.map(size => <span key={size}>{size} × {size}</span>)}</div><p>PNG assets, platform configuration files, and setup instructions in one ZIP.{options.platforms.includes('web') ? ' Includes a multi-size favicon.ico.' : ''}</p></details>
       </div>
     </div>
     <p className="icon-hint">Originals expire after {Math.round((props.capabilities?.retention_seconds ?? 3600) / 60)} minutes. Generated packs are deleted after download. iOS exports classic PNG assets; Icon Composer appearances and Android themed monochrome artwork require separate design.</p>

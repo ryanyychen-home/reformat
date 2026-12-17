@@ -163,7 +163,7 @@ def test_pixel_limit_and_unsupported_output(client):
     job_id = upload(client)
     finished(client, job_id)
     assert (
-        client.post(f"/api/jobs/{job_id}/convert", json={"output_format": "svg"}).status_code == 422
+        client.post(f"/api/jobs/{job_id}/convert", json={"output_format": "pdf"}).status_code == 422
     )
     assert (
         client.post(
@@ -173,7 +173,9 @@ def test_pixel_limit_and_unsupported_output(client):
     )
 
 
-def test_orientation_transparency_and_metadata(tmp_path):
+def test_orientation_transparency_and_metadata(tmp_path, monkeypatch):
+    # convert_file normally runs in a child; restore its Pillow limit in this direct test.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", Image.MAX_IMAGE_PIXELS)
     (tmp_path / "uploads").mkdir()
     (tmp_path / "outputs").mkdir()
     exif = Image.Exif()
@@ -559,7 +561,6 @@ def test_failed_estimate_does_not_fail_conversion(client):
     assert finished(client, job_id)["output"]
 
 
-
 def test_delete_preempts_size_estimate(client, monkeypatch):
     import reformat.jobs.service as module
 
@@ -602,3 +603,97 @@ def test_newer_estimate_supersedes_running_settings(client, monkeypatch):
     estimate = wait_estimate(client, job_id)
     assert estimate["status"] == "ready"
     assert estimate["options"]["quality"] == 90
+
+
+def test_converted_preview_shows_encoded_pixels_and_is_generation_bound(client):
+    job_id = upload(client, pixels(mode="RGBA", color=(0, 0, 0, 0)))
+    finished(client, job_id)
+    assert client.get(f"/api/jobs/{job_id}/preview?converted=true&generation=0").status_code == 404
+    client.post(f"/api/jobs/{job_id}/convert", json={"output_format": "jpg", "quality": 30})
+    job = finished(client, job_id)
+    assert job["output"]["preview_available"]
+    path = f"/api/jobs/{job_id}/preview?converted=true&generation={job['generation']}"
+    preview = client.get(path)
+    assert preview.status_code == 200
+    assert client.get(path + "0").status_code == 404
+    with Image.open(io.BytesIO(preview.content)) as image:
+        assert image.getpixel((0, 0)) == (255, 255, 255, 255)
+        assert not image.getexif()
+    # Enlarging either preview must not consume the output.
+    assert client.get(f"/api/jobs/{job_id}/preview?large=true").status_code == 200
+    assert client.get(f"/api/jobs/{job_id}").json()["output"]
+    client.cookies.clear()
+    assert client.get(path).status_code == 401
+    client.post("/api/session")
+    assert client.get(path).status_code == 404
+
+
+def test_original_download_is_exact_repeatable_and_preserves_metadata(client):
+    exif = Image.Exif()
+    exif[270] = "retained original metadata"
+    content = pixels(exif=exif)
+    job_id = upload(client, content)
+    finished(client, job_id)
+    before = client.get(f"/api/jobs/{job_id}").json()
+    for _ in range(2):
+        response = client.get(f"/api/jobs/{job_id}/download?original=true")
+        assert response.status_code == 200
+        assert response.content == content
+    assert client.get(f"/api/jobs/{job_id}").json() == before
+    assert (
+        client.post(
+            f"/api/jobs/{job_id}/convert",
+            json={
+                "output_format": "png",
+                "preserve_original": True,
+            },
+        ).json()
+        == before
+    )
+    assert (
+        client.post(
+            f"/api/jobs/{job_id}/convert",
+            json={
+                "output_format": "jpg",
+                "preserve_original": True,
+            },
+        ).status_code
+        == 422
+    )
+    client.cookies.clear()
+    assert client.get(f"/api/jobs/{job_id}/download?original=true").status_code == 401
+    client.post("/api/session")
+    assert client.get(f"/api/jobs/{job_id}/download?original=true").status_code == 404
+
+
+def test_zip_mixes_original_and_converted_and_only_consumes_result(client):
+    content = pixels()
+    original = upload(client, content, "original.png")
+    finished(client, original)
+    converted = converted_job(client)
+    response = client.post(
+        "/api/downloads",
+        json={
+            "job_ids": [original, converted],
+            "original_ids": [original],
+        },
+    )
+    assert response.status_code == 200
+    assert "reformat-images-png.zip" in response.headers["content-disposition"]
+    with ZipFile(io.BytesIO(response.content)) as archive:
+        assert archive.read("01-original.png") == content
+    assert client.get(f"/api/jobs/{original}/download?original=true").content == content
+    assert client.get(f"/api/jobs/{converted}").json()["output"] is None
+    assert (
+        client.get(f"/api/jobs/{converted}/preview?converted=true&generation=1").status_code == 404
+    )
+    assert (
+        client.post(
+            "/api/downloads",
+            json={
+                "job_ids": [original],
+                "original_ids": [converted],
+            },
+        ).status_code
+        == 422
+    )

@@ -1,10 +1,11 @@
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, type Capabilities, type Job } from './api';
-import { FileQueue, busy, lossy, optionsFor, validOptions, type FileOptions } from './FileQueue';
+import { FileQueue, busy, lossy, optionsFor, usesOriginal, validOptions, type FileOptions } from './FileQueue';
 import { IconGenerator } from './IconGenerator';
 import { ToolMasonry, ToolNumber } from './ToolMasonry';
 import { ThemeControl } from './ThemeControl';
+import { BrandWordmark } from './BrandWordmark';
 import './style.css';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : 'Something went wrong';
@@ -55,6 +56,7 @@ function App() {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   useEffect(() => {
+    document.documentElement.dataset.tool = icons ? 'icons' : queue ? 'images' : 'tools';
     if (queue) document.getElementById('queue-title')?.focus({ preventScroll: true });
     if (icons) document.getElementById('icon-title')?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -116,7 +118,7 @@ function App() {
         try {
           revision.current++;
           const job = await api.upload(file, operation);
-          const url = URL.createObjectURL(file);
+          const url = file.type.startsWith('image/') && file.type !== 'image/svg+xml' ? URL.createObjectURL(file) : '';
           previewUrls.current.set(job.id, url);
           setPreviews(previous => ({ ...previous, [job.id]: url }));
           merge(job);
@@ -153,6 +155,7 @@ function App() {
       for (const job of jobs) {
         if (job.image?.outputs.includes(settings.output_format) && !busy(job) && !actionLocks.current.has(job.id)) {
           next[job.id] = { ...optionsFor(job, previous), output_format: settings.output_format,
+            preserve_original: settings.output_format === job.image?.format && settings.preserve_original,
             ...(lossy(settings.output_format) ? { quality: settings.quality } : {}) };
         }
       }
@@ -175,19 +178,19 @@ function App() {
 
   async function downloadZip(files: Job[]) {
     setNotice('');
-    try { await api.zip(files.map(job => job.id)); }
+    try { await api.zip(files.map(job => job.id), files.filter(job => usesOriginal(job, optionsFor(job, choices))).map(job => job.id)); }
     catch (cause) { setNotice(message(cause)); }
   }
 
   return <div className={`site-shell ${icons ? 'icon-shell' : ''}`} id="top">
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header">
-      <a href="#tools" className="wordmark" aria-label="Reformat home">reformat<span>by uu.</span></a>
+      <a href="#tools" className="wordmark" aria-label="re.fmt home"><BrandWordmark /><span>by uu.</span></a>
       <nav aria-label="Main navigation"><a href="#tools" aria-current={!queue && !icons ? 'page' : undefined}>The tools</a><a href="#files" aria-current={queue ? 'page' : undefined}>Your files{imageJobs.length > 0 && <span className="nav-file-count">{imageJobs.length}</span>}</a></nav>
       <span className="badge"><span aria-hidden="true" />Early access</span>
       <ThemeControl />
     </header>
-    <input ref={picker} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.tif,.tiff,.bmp" className="file-picker" aria-label="Choose images" tabIndex={-1} disabled={!connected || !!uploading}
+    <input ref={picker} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.tif,.tiff,.bmp,.svg" className="file-picker" aria-label="Choose images" tabIndex={-1} disabled={!connected || !!uploading}
       onChange={event => { void uploadFiles(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
     <main id="main">
       {error && <p role="alert" className="error">{error}. Check the connection and refresh if needed.</p>}
@@ -199,7 +202,7 @@ function App() {
         onApplySettings={applySettingsToAll} onConvert={convertFiles} onUpload={files => void uploadFiles(files)} onDelete={job => void removeFile(job)} onCancel={job => void fileAction(job, () => api.cancel(job.id))} onRetry={job => void fileAction(job, () => api.retry(job.id))} onZip={files => void downloadZip(files)} /> : <>
       <section className="tools-section" aria-labelledby="operations">
         <div className="section-heading"><div><h1 id="operations">Image & PDF tools</h1><p className="tools-intro">Upload your images. Choose a format. Download the results.</p></div></div>
-        {!capabilities && !error && <p role="status">Connecting to Reformat…</p>}
+        {!capabilities && !error && <p role="status">Connecting to re.fmt…</p>}
         <ToolMasonry>
           <article className="tool-card tool-images" data-tool="images">
             <div className="card-top"><ToolNumber id="images" fallback={1} /><span className="tool-status">Image conversion</span></div>
@@ -237,7 +240,7 @@ function App() {
       </section>
       </>}
     </main>
-    <footer><a className="footer-wordmark" href="#tools">reformat<span>↗</span></a><p>A little utility, made with care.</p><a href="https://uuchen.dev/" target="_blank" rel="noopener noreferrer" aria-label="Made by Yu You (opens in a new tab)">Made by Yu You <span aria-hidden="true">↗</span></a></footer>
+    <footer><a className="footer-wordmark" href="#tools" aria-label="re.fmt home"><BrandWordmark /><span aria-hidden="true">↗</span></a><p>A little utility, made with care.</p><a href="https://uuchen.dev/" target="_blank" rel="noopener noreferrer" aria-label="Made by Yu You (opens in a new tab)">Made by Yu You <span aria-hidden="true">↗</span></a></footer>
   </div>;
 }
 

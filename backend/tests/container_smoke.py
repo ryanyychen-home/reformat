@@ -68,7 +68,8 @@ def main():
         job_id = request("/images", buffer.getvalue(), "application/octet-stream")["id"]
         wait(job_id)
         formats = request("/capabilities")["operations"][0]["outputs"]
-        assert set(formats) == {"jpg", "png", "webp", "avif", "heic", "tiff", "bmp"}, formats
+        assert set(formats) == {"jpg", "png", "webp", "avif", "heic", "tiff", "bmp", "svg"}
+        formats = [target for target in formats if target != "svg"]
         for target in formats:
             options = json.dumps({"output_format": target, "quality": 85}).encode()
             request(f"/jobs/{job_id}/estimate", options)
@@ -91,6 +92,26 @@ def main():
                 time.sleep(0.1)
             else:
                 raise AssertionError("Downloaded output was not cleaned up")
+        request(f"/jobs/{job_id}/convert", b'{"output_format":"svg"}')
+        wait(job_id)
+        job = request(f"/jobs/{job_id}")
+        with Image.open(
+            io.BytesIO(
+                request(f"/jobs/{job_id}/preview?converted=true&generation={job['generation']}")
+            )
+        ) as preview:
+            preview.load()
+        assert b"<" in request(f"/jobs/{job_id}/download")
+        svg = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            b'<rect width="32" height="32" fill="red"/></svg>'
+        )
+        svg_id = request("/images", svg, "application/octet-stream")["id"]
+        wait(svg_id)
+        request(f"/jobs/{svg_id}/convert", b'{"output_format":"png"}')
+        wait(svg_id)
+        with Image.open(io.BytesIO(request(f"/jobs/{svg_id}/download"))) as image:
+            assert image.size == (32, 32)
         icon_id = request("/images", buffer.getvalue(), "application/octet-stream", "app_icons")[
             "id"
         ]
@@ -103,7 +124,10 @@ def main():
             assert "web/favicon.ico" in bundle.namelist()
             assert "ios/AppIcon.appiconset/icon-1024.png" in bundle.namelist()
             assert "android/res/mipmap-xxxhdpi/ic_launcher.png" in bundle.namelist()
-        print("Container upload → estimate → all seven codecs → icon pack → download passed")
+        print(
+            "Upload → estimate → seven raster codecs → SVG tracing/rendering "
+            "→ icon pack → download passed"
+        )
     finally:
         process.terminate()
         process.wait(timeout=10)

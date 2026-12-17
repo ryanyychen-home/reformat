@@ -3,6 +3,7 @@
 import io
 import json
 import logging
+import math
 import os
 import sys
 import warnings
@@ -36,8 +37,21 @@ class LimitedWriter:
         return getattr(self.file, name)
 
 
+def write_large_preview(image: Image.Image, destination: Path):
+    """Bounded browser-compatible rendering; never expose uploaded bytes inline."""
+    temporary = destination.with_suffix(".tmp")
+    with ImageOps.exif_transpose(image) as oriented:
+        oriented.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+        with oriented.convert("RGBA") as rgba, temporary.open("w+b") as file:
+            rgba.info.clear()
+            rgba.save(LimitedWriter(file, 5 * 1024 * 1024), format="PNG")
+    os.replace(temporary, destination)
+
+
 def write_preview(original: Image.Image, directory: Path):
     """A bounded, metadata-free thumbnail of the retained original, independent of outputs."""
+    if not (directory / "preview-large.png").exists():
+        write_large_preview(original, directory / "preview-large.png")
     destination = directory / "preview.jpg"
     alpha_destination = directory / "preview-alpha.png"
     if destination.exists() and alpha_destination.exists():
@@ -75,12 +89,33 @@ def convert_file(
     register_heif_opener()
     Image.MAX_IMAGE_PIXELS = limits["max_decoded_pixels"]
     warnings.simplefilter("error", Image.DecompressionBombWarning)
-    with Image.open(directory / "uploads" / "source", formats=list(DETECTED)) as original:
+    source = directory / "uploads" / "source"
+    detected_svg = False
+    svg_data = None
+    try:
+        opened = Image.open(source, formats=list(DETECTED))
+    except UnidentifiedImageError:
+        from .svg_to_image import MAX_SVG_BYTES, parse_svg, render_svg
+
+        with source.open("rb") as file:
+            svg_data, width, height = parse_svg(
+                file.read(MAX_SVG_BYTES + 1), limits["max_decoded_pixels"]
+            )
+        # Icon assets render at their maximum required resolution, even for tiny SVGs.
+        preview_edge = min(1024, math.isqrt(limits["max_decoded_pixels"]))
+        scale = (
+            preview_edge / max(width, height)
+            if not options or options.get("output_format") == "zip"
+            else 1
+        )
+        opened = render_svg(svg_data, max(1, round(width * scale)), max(1, round(height * scale)))
+        detected_svg = True
+    with opened as original:
         if original.width * original.height > limits["max_decoded_pixels"]:
             raise ValueError("Image exceeds the decoded-pixel limit")
         if getattr(original, "n_frames", 1) != 1:
             raise ValueError("Animated and multi-page images are not supported yet")
-        detected = DETECTED.get(original.format)
+        detected = "svg" if detected_svg else DETECTED.get(original.format)
         if not detected:
             raise ValueError("Unsupported image format")
         original.load()  # Validate the complete pixel stream, not just its header.
@@ -89,8 +124,8 @@ def convert_file(
             "preview_available": True,
             "transparent_preview_available": True,
             "format": detected,
-            "width": original.width,
-            "height": original.height,
+            "width": width if detected_svg else original.width,
+            "height": height if detected_svg else original.height,
             "outputs": outputs,
         }
         if not options:
@@ -102,6 +137,36 @@ def convert_file(
             return create_bundle(original, directory, options, limits, info)
         if target not in outputs:
             raise ValueError("Output codec is unavailable in this runtime")
+        if target == "svg":
+            if estimate:
+                raise ValueError("Trace size is available after conversion")
+            if detected_svg:
+                raise ValueError("SVG input is already vector artwork")
+            import vtracer
+
+            from .svg_to_image import MAX_SVG_BYTES, parse_svg, render_svg
+
+            with ImageOps.exif_transpose(original) as oriented:
+                oriented.thumbnail((768, 768), Image.Resampling.LANCZOS)
+                with oriented.convert("RGBA") as rgba:
+                    config = vtracer.Config(max_colors=32, color_precision=6, optimize=1)
+                    svg = config.convert_pixels(rgba.tobytes(), rgba.width, rgba.height).encode()
+            if len(svg) > min(limits["max_output_bytes"], MAX_SVG_BYTES):
+                raise ValueError("Traced SVG exceeds the output size limit")
+            sanitized, trace_width, trace_height = parse_svg(svg, limits["max_decoded_pixels"])
+            with render_svg(sanitized, trace_width, trace_height) as rendered:
+                write_large_preview(rendered, directory / "outputs" / "preview.png")
+            destination = directory / "outputs" / "converted.svg"
+            destination.write_bytes(sanitized)
+            return {
+                "image": info,
+                "output": {
+                    "filename": destination.name,
+                    "media_type": "image/svg+xml",
+                    "size": destination.stat().st_size,
+                    "preview_available": True,
+                },
+            }
         # Apply orientation before stripping metadata. Normalize to 8-bit RGB(A).
         with ImageOps.exif_transpose(original) as oriented:
             image = oriented.convert("RGBA")
@@ -137,9 +202,14 @@ def convert_file(
                     format=FORMATS[target][0],
                     **kwargs,
                 )
+            # Decode the saved result so compression artifacts appear in the preview.
+            with Image.open(destination) as encoded:
+                encoded.load()
+                write_large_preview(encoded, directory / "outputs" / "preview.png")
             return {
                 "image": info,
                 "output": {
+                    "preview_available": True,
                     "filename": destination.name,
                     "media_type": FORMATS[target][1],
                     "size": destination.stat().st_size,

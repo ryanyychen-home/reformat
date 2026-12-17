@@ -26,7 +26,7 @@ for codec in ("JPEG", "PNG", "WEBP", "AVIF", "HEIF", "TIFF", "BMP", "ICO"):
         results[codec] = {"ok": True}
     except Exception as error:
         results[codec] = {"ok": False, "error": str(error)}
-for name in ("cairosvg", "reportlab", "pypdfium2"):
+for name in ("cairosvg", "reportlab", "pypdfium2", "vtracer"):
     try:
         importlib.import_module(name)
         results[name] = {"ok": True}

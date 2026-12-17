@@ -53,12 +53,14 @@ class Output(BaseModel):
     filename: str
     media_type: str
     size: int
+    preview_available: bool = False
 
 
 class ConvertRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    output_format: Literal["jpg", "png", "webp", "avif", "heic", "tiff", "bmp"]
+    output_format: Literal["jpg", "png", "webp", "avif", "heic", "tiff", "bmp", "svg"]
     quality: int = Field(default=85, ge=1, le=100)
+    preserve_original: bool = False
 
 
 class IconRequest(BaseModel):
@@ -79,6 +81,7 @@ class SizeEstimate(BaseModel):
 
 class DownloadRequest(BaseModel):
     job_ids: list[str] = Field(min_length=1, max_length=50)
+    original_ids: list[str] = Field(default_factory=list, max_length=50)
 
 
 class Job(BaseModel):

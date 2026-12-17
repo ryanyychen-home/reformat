@@ -130,6 +130,7 @@ class JobService:
                             if (
                                 job.image.preview_available
                                 and (self.storage.job_dir(job.id) / "preview.jpg").is_file()
+                                and (self.storage.job_dir(job.id) / "preview-large.png").is_file()
                                 and job.image.transparent_preview_available
                                 and (self.storage.job_dir(job.id) / "preview-alpha.png").is_file()
                             ):
@@ -227,6 +228,8 @@ class JobService:
                             output.media_type = (
                                 "application/zip"
                                 if job.options.output_format == "zip"
+                                else "image/svg+xml"
+                                if job.options.output_format == "svg"
                                 else FORMATS[job.options.output_format][1]
                             )
                             if output.size > limits["max_output_bytes"]:

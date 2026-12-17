@@ -59,9 +59,14 @@ same conversion pipeline. Output choices are enabled only after encoding and dec
 pixels with that codec at runtime; HEIC is offered as an output when its encoder is available.
 Animation and multipage TIFF/HEIF are rejected rather than silently losing frames/pages.
 
-SVG rasterization, standalone resizing, Images → PDF and PDF → images remain planned.
+Static self-contained SVG rendering uses CairoSVG inside the supervised worker, with XML,
+geometry and resource restrictions documented in security.md. SVG icon sources render at
+1024 pixels before asset generation, allowing small intrinsic SVGs to scale cleanly.
+Raster → SVG uses vtracer with a 768-pixel edge and 32-color cap. This is artwork tracing,
+with a PNG rendering of the generated SVG shown for review; it is not vector recovery.
+Standalone resizing, Images → PDF and PDF → images remain planned.
 Multi-resolution ICO creation is implemented within the app icon generator.
-CairoSVG, ReportLab and pypdfium2 are installed for those future operations. pyvips remains
+ReportLab and pypdfium2 are installed for future PDF operations. pyvips remains
 deferred pending measurements. Converter modules stay organized by operation family;
 frontend users never have to select a HEIC-specific converter.
 

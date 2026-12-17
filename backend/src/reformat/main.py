@@ -70,7 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     await task
 
     app = FastAPI(
-        title="Reformat API",
+        title="re.fmt API",
         version="0.1.0",
         lifespan=lifespan,
         max_body_size=max(settings.max_upload_bytes, 65536),

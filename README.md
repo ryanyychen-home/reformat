@@ -1,24 +1,31 @@
-# Reformat
+# re.fmt
 
 Public, anonymous image and PDF utilities for `reformat.uuchen.dev`, targeting home-k3s.
 
 **Working now: still-image format conversion, drag and drop, batch processing and ZIP downloads.**
-Upload JPG, PNG, WebP, AVIF, HEIC/HEIF, TIFF or BMP images. After content inspection, choose
+Upload JPG, PNG, WebP, AVIF, HEIC/HEIF, TIFF or BMP images, plus self-contained static SVGs. After content inspection, choose
 from the output codecs available in this runtime, then download each result or a ZIP. Job
 history survives refreshes; failed images do not discard successful conversions. Originals
 expire one hour after upload by default (`REFORMAT_JOB_TTL_SECONDS=3600`). Converted files
 are deleted after a completed download (including ZIP members), or at job expiration if
 never downloaded. Failed/interrupted transfers retain results for retry. Originals remain
-available for reconversion until expiration. Delete removes both immediately. Temporary
+available for reconversion until expiration. Selecting the input format without changing
+settings downloads the untouched original (including its metadata); ZIPs can mix originals
+and conversions. Changing quality requires re-encoding even within the same format.
+Original and converted previews open larger private PNG views, capped at 1024 pixels.
+Converted previews are deleted with their output after download. Delete removes both immediately. Temporary
 file storage should be excluded from backups.
 
-The App icons tool turns one raster source into a ZIP for selected Web/PWA,
+The App icons tool turns one raster or SVG source into a ZIP for selected Web/PWA,
 iOS/iPadOS and Android platforms. It includes multi-size favicons, PNG assets,
 platform configuration files and setup instructions. Fit/crop, padding and background
 color are configurable. iOS exports classic PNG assets; Icon Composer appearances and
 Android themed monochrome art require separate design.
 
-Standalone SVG rasterization, general resizing and Images ↔ PDF are still planned. Animated and multipage images
+SVG inputs render through CairoSVG. Raster → SVG uses vtracer to trace up to 32 colors
+at a maximum 768-pixel edge; this simplifies artwork and does not recover original vectors.
+External resources, scripts, text, embedded images, stylesheets, use references, filters and animation
+are rejected. General resizing and Images ↔ PDF are still planned. Animated and multipage images
 are rejected. Orientation correction and metadata removal are automatic; JPG/BMP use a white
 background for transparency. Images are normalized to 8-bit RGB(A); see the color limitations
 in [architecture](docs/architecture.md).

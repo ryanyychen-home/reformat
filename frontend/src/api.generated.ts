@@ -286,17 +286,24 @@ export interface components {
              * Output Format
              * @enum {string}
              */
-            output_format: "jpg" | "png" | "webp" | "avif" | "heic" | "tiff" | "bmp";
+            output_format: "jpg" | "png" | "webp" | "avif" | "heic" | "tiff" | "bmp" | "svg";
             /**
              * Quality
              * @default 85
              */
             quality: number;
+            /**
+             * Preserve Original
+             * @default false
+             */
+            preserve_original: boolean;
         };
         /** DownloadRequest */
         DownloadRequest: {
             /** Job Ids */
             job_ids: string[];
+            /** Original Ids */
+            original_ids?: string[];
         };
         /** Error */
         Error: {
@@ -462,6 +469,11 @@ export interface components {
             media_type: string;
             /** Size */
             size: number;
+            /**
+             * Preview Available
+             * @default false
+             */
+            preview_available: boolean;
         };
         /** SessionInfo */
         SessionInfo: {
@@ -870,7 +882,9 @@ export interface operations {
     };
     download_api_jobs__job_id__download_get: {
         parameters: {
-            query?: never;
+            query?: {
+                original?: boolean;
+            };
             header?: never;
             path: {
                 job_id: string;
@@ -936,6 +950,9 @@ export interface operations {
         parameters: {
             query?: {
                 transparent?: boolean;
+                large?: boolean;
+                converted?: boolean;
+                generation?: number | null;
             };
             header?: never;
             path: {

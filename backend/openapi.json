@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Reformat API",
+    "title": "re.fmt API",
     "version": "0.1.0"
   },
   "paths": {
@@ -479,6 +479,16 @@
               "format": "uuid",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "original",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Original"
+            }
           }
         ],
         "responses": {
@@ -562,6 +572,42 @@
               "type": "boolean",
               "default": false,
               "title": "Transparent"
+            }
+          },
+          {
+            "name": "large",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Large"
+            }
+          },
+          {
+            "name": "converted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Converted"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Generation"
             }
           }
         ],
@@ -648,7 +694,8 @@
               "avif",
               "heic",
               "tiff",
-              "bmp"
+              "bmp",
+              "svg"
             ],
             "title": "Output Format"
           },
@@ -658,6 +705,11 @@
             "minimum": 1.0,
             "title": "Quality",
             "default": 85
+          },
+          "preserve_original": {
+            "type": "boolean",
+            "title": "Preserve Original",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -677,6 +729,14 @@
             "maxItems": 50,
             "minItems": 1,
             "title": "Job Ids"
+          },
+          "original_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Original Ids"
           }
         },
         "type": "object",
@@ -1069,6 +1129,11 @@
           "size": {
             "type": "integer",
             "title": "Size"
+          },
+          "preview_available": {
+            "type": "boolean",
+            "title": "Preview Available",
+            "default": false
           }
         },
         "type": "object",
