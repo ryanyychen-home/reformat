@@ -24,6 +24,7 @@ class JobService:
         self.uploading = False
         self.stopping = False
         self.preview_attempts = set()
+        self.metrics = None
         self.estimate_pending = OrderedDict()
         self.estimate_active = {}
         self.estimate_cache = OrderedDict()
@@ -163,6 +164,7 @@ class JobService:
             )
 
     async def supervise(self, job, cancel):
+        started, outcome = time.monotonic(), None
         directory = self.storage.job_dir(job.id)
         try:
             limits = self.settings.public_limits() | {
@@ -261,6 +263,18 @@ class JobService:
         finally:
             with self.lock:
                 self.active.pop(job.id, None)
+                if self.metrics:
+                    try:
+                        current = self.db.get_job(job.id, self.owner(job.id), include_expired=True)
+                        if current:
+                            result = (
+                                "timed_out"
+                                if outcome == "timed_out" and current.status == "failed"
+                                else current.status
+                            )
+                            self.metrics.attempt(job, result, time.monotonic() - started)
+                    except Exception:
+                        logger.exception("Job metrics update failed")
 
     async def estimate_size(self, job, options, cancel):
         directory = self.storage.job_dir(job.id)

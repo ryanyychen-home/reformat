@@ -29,7 +29,14 @@ def main():
             "--port",
             "18080",
         ],
-        env=os.environ | {"REFORMAT_SECURE_COOKIES": "false", "REFORMAT_DATA_DIR": temporary.name},
+        env=os.environ
+        | {
+            "REFORMAT_SECURE_COOKIES": "false",
+            "REFORMAT_DATA_DIR": temporary.name,
+            "REFORMAT_METRICS_ENABLED": "true",
+            "REFORMAT_METRICS_HOST": "127.0.0.1",
+            "REFORMAT_METRICS_PORT": "19091",
+        },
     )
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
@@ -124,6 +131,17 @@ def main():
             assert "web/favicon.ico" in bundle.namelist()
             assert "ios/AppIcon.appiconset/icon-1024.png" in bundle.namelist()
             assert "android/res/mipmap-xxxhdpi/ic_launcher.png" in bundle.namelist()
+        with urllib.request.urlopen("http://127.0.0.1:19091/metrics", timeout=10) as response:
+            metrics = response.read().decode()
+            assert "reformat_job_attempts_total" in metrics
+            assert "reformat_metrics_collection_success 1.0" in metrics
+            assert job_id not in metrics and icon_id not in metrics
+        try:
+            urllib.request.urlopen("http://127.0.0.1:18080/metrics", timeout=10)
+        except urllib.error.HTTPError as error:
+            assert error.code == 404
+        else:
+            raise AssertionError("Metrics must not be exposed on the public app listener")
         print(
             "Upload → estimate → seven raster codecs → SVG tracing/rendering "
             "→ icon pack → download passed"

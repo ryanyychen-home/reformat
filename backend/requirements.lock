@@ -47,6 +47,8 @@ pillow==13.0.0
     #   reportlab
 pillow-heif==1.9.0
     # via reformat (backend/pyproject.toml)
+prometheus-client==0.27.0
+    # via reformat (backend/pyproject.toml)
 pycparser==3.12
     # via cffi
 pydantic==2.14.4

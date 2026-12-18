@@ -68,8 +68,9 @@ pod egress. The release workflow tests the image with read-only root, dropped ca
 no network, one CPU and 768 MiB RAM. Traefik applies per-client request rates and an
 in-flight request cap. Verify policy enforcement on the live cluster. Processes still share filesystem permissions, and Linux resource
 limits are containment measures rather than a security sandbox. Per-job filesystem/syscall
-sandboxing, antivirus scanning, additional edge bot controls, dependency vulnerability scanning
-and operational monitoring remain potential improvements; they are not implemented. Rate limits are in-memory
+sandboxing, antivirus scanning, additional edge bot controls and dependency vulnerability
+scanning remain potential improvements. Operational metrics and a Git-managed Grafana
+dashboard are implemented, without alert notifications. Rate limits are in-memory
 and depend on correct trusted-proxy IP handling. Production disables Uvicorn proxy rewriting
 and accepts Cloudflare client IP headers only from the explicitly configured pod CIDR,
 behind the Traefik-only NetworkPolicy and existing Cloudflare tunnel. A determined public attacker can use multiple

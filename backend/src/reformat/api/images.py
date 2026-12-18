@@ -118,6 +118,8 @@ async def upload(
                 raise HTTPException(409, "Upload was cancelled or expired")
             db.update(job_id, status="queued", phase="inspect", upload_bytes=size)
             accepted = True
+            service.metrics.uploads.labels(operation).inc()
+            service.metrics.upload_bytes.inc(size)
             return db.get_job(job_id, owner)
     except TimeoutError:
         raise HTTPException(408, "Upload took too long") from None
@@ -268,7 +270,7 @@ def snapshot(
                     return safe_filename(job.filename)
                 stem = Path(safe_filename(job.filename)).stem
                 if job.operation == "app_icons":
-                    return f"reformat-{stem}-iconpack.zip"
+                    return f"re.fmt-{stem}-iconpack.zip"
                 return f"{stem}.{job.options.output_format}"
 
             if archive:
@@ -283,7 +285,7 @@ def snapshot(
                 }
                 suffix = next(iter(formats)) if len(formats) == 1 else "mixed"
                 media_type = "application/zip"
-                filename = f"reformat-images-{suffix}.zip"
+                filename = f"re.fmt-images-{suffix}.zip"
             else:
                 shutil.copyfile(source(jobs[0]), destination)
                 media_type = (
@@ -300,7 +302,21 @@ def snapshot(
             destination.unlink(missing_ok=True)
             raise
 
+    kind = (
+        "zip"
+        if archive
+        else "original"
+        if originals
+        else "icon_pack"
+        if jobs[0].operation == "app_icons"
+        else "image"
+    )
+    snapshot_bytes = destination.stat().st_size
+
     def finished(completed: bool):
+        service.metrics.downloads.labels(kind, "completed" if completed else "interrupted").inc()
+        if completed:
+            service.metrics.download_bytes.labels(kind).inc(snapshot_bytes)
         try:
             if completed:
                 with service.lock:

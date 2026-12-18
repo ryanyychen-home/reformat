@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import start_http_server
 
 from reformat.api.downloads import DownloadCompletionMiddleware
 from reformat.api.guards import RateLimits, guard
@@ -14,6 +15,7 @@ from reformat.config import Settings
 from reformat.conversions.codecs import supported_outputs
 from reformat.jobs.cleanup import cleanup
 from reformat.jobs.service import JobService
+from reformat.metrics import Metrics
 from reformat.storage.database import Database
 from reformat.storage.files import JobStorage
 
@@ -42,6 +44,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.rate_limits = RateLimits()
             outputs = await asyncio.to_thread(supported_outputs)
             app.state.service = JobService(app.state.db, app.state.storage, settings, outputs)
+            app.state.service.metrics = Metrics(app.state.service)
+            exporter = None
+            if settings.metrics_enabled:
+                exporter = start_http_server(
+                    settings.metrics_port,
+                    addr=settings.metrics_host,
+                    registry=app.state.service.metrics.registry,
+                )
             dispatcher = asyncio.create_task(app.state.service.dispatch())
 
             def expire():
@@ -54,7 +64,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 while True:
                     try:
                         await asyncio.to_thread(expire)
+                        app.state.service.metrics.cleanup_success.set_to_current_time()
                     except Exception:
+                        app.state.service.metrics.cleanup_errors.inc()
                         logger.exception("Temporary storage cleanup failed; will retry")
                     await asyncio.sleep(settings.cleanup_interval_seconds)
 
@@ -68,6 +80,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+                if exporter:
+                    server, thread = exporter
+                    await asyncio.to_thread(server.shutdown)
+                    server.server_close()
+                    await asyncio.to_thread(thread.join, 5)
 
     app = FastAPI(
         title="re.fmt API",

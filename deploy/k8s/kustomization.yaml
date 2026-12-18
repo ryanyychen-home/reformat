@@ -6,6 +6,7 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - service.yaml
+  - metrics-service.yaml
   - networkpolicy.yaml
   - middleware.yaml
   - ingress.yaml

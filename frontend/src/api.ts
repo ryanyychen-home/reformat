@@ -50,7 +50,7 @@ export const api = {
     const disposition = response.headers.get('Content-Disposition') ?? '';
     const encoded = disposition.match(/filename\*=utf-8''([^;]+)/i);
     const plain = disposition.match(/filename="([^"]+)"/i);
-    link.download = encoded ? decodeURIComponent(encoded[1]) : plain?.[1] ?? 'reformat-images.zip'; link.click();
+    link.download = encoded ? decodeURIComponent(encoded[1]) : plain?.[1] ?? 're.fmt-images.zip'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 };

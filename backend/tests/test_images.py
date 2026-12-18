@@ -679,7 +679,7 @@ def test_zip_mixes_original_and_converted_and_only_consumes_result(client):
         },
     )
     assert response.status_code == 200
-    assert "reformat-images-png.zip" in response.headers["content-disposition"]
+    assert "re.fmt-images-png.zip" in response.headers["content-disposition"]
     with ZipFile(io.BytesIO(response.content)) as archive:
         assert archive.read("01-original.png") == content
     assert client.get(f"/api/jobs/{original}/download?original=true").content == content

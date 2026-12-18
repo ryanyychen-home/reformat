@@ -86,7 +86,7 @@ def test_svg_icons_render_above_intrinsic_resolution(client, monkeypatch):
     job = finished(client, job_id)
     assert job["status"] == "succeeded", job
     response = client.get(f"/api/jobs/{job_id}/download")
-    assert "reformat-tiny-iconpack.zip" in response.headers["content-disposition"]
+    assert "re.fmt-tiny-iconpack.zip" in response.headers["content-disposition"]
     with ZipFile(io.BytesIO(response.content)) as archive:
         with Image.open(io.BytesIO(archive.read("ios/AppIcon.appiconset/icon-1024.png"))) as image:
             assert image.size == (1024, 1024)

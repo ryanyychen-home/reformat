@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     frontend_dir: Path = Path("frontend/dist")
     secure_cookies: bool = True
+    metrics_enabled: bool = False
+    metrics_host: str = "127.0.0.1"
+    metrics_port: int = Field(default=9091, ge=1, le=65535)
     trusted_proxy_networks: str = ""
     session_ttl_seconds: int = Field(default=604800, ge=3600)
     job_ttl_seconds: int = Field(default=3600, ge=60)
