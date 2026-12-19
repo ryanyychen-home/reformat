@@ -18,4 +18,4 @@ labels:
 # The release workflow replaces this only after publishing the verified image.
 images:
   - name: ghcr.io/ryanyychen-home/reformat
-    digest: sha256:eca3ef3c09b166caab45c50fa4233c73c438015115e007993740901ccb26e668
+    digest: sha256:229e30ec22b861a2d5ea117e009d7dc688caff1fed6714e2ced17addb6ac1ed0
