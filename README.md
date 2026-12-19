@@ -89,15 +89,15 @@ The release pipeline follows the other home-k3s applications: pushes to `main` r
 backend/frontend validation, build a Linux amd64 image, test all seven codecs and
 an upload/estimate/conversion/download flow under production restrictions, publish
 that exact image to GHCR, then commit its immutable digest to
-`deploy/k8s/kustomization.yaml` with `[skip ci]`. Argo CD discovers
-`k3s-server/apps/reformat.yaml` and reconciles `deploy/k8s` from this repository.
+`k8s/kustomization.yaml` with `[skip ci]`. Argo CD discovers
+`k3s-server/apps/reformat.yaml` and reconciles `k8s` from this repository.
 
 To validate an image manually:
 
 ```sh
 docker build -t reformat:local .
 docker run --rm -v "$PWD/scripts:/checks:ro" reformat:local python /checks/check_codecs.py
-kubectl kustomize deploy/k8s
+kubectl kustomize k8s
 ```
 
 The codec check round-trips real image pixels, including HEIF and AVIF, and checks PDF/SVG
@@ -135,7 +135,7 @@ backend/src/reformat/
   schemas.py     OpenAPI models
 frontend/src/    React UI, typed API client, generated API models
 scripts/        schema generation and runtime codec diagnostics
-deploy/k8s/     single-replica deployment templates
+k8s/            single-replica deployment templates
 docs/           architecture, implementation boundaries and next steps
 ```
 
