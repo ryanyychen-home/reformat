@@ -26,8 +26,10 @@ export function IconPreview({ job, options }: { job?: Job; options: IconRequest 
     if (!context) return;
     const size = 256;
     context.clearRect(0, 0, size, size);
-    const opaque = mode !== 'transparent';
-    if (opaque) { context.fillStyle = options.background; context.fillRect(0, 0, size, size); }
+    const requiredBackground = mode === 'maskable' || mode === 'opaque' && options.platforms.includes('ios');
+    const opaque = mode !== 'transparent' && (requiredBackground || options.background !== 'transparent');
+    const background = options.background === 'transparent' ? '#ffffff' : options.background;
+    if (opaque) { context.fillStyle = background; context.fillRect(0, 0, size, size); }
     if (!image) return;
     const inset = Math.round(size * options.padding / 100);
     const edge = size - 2 * inset;
@@ -45,11 +47,11 @@ export function IconPreview({ job, options }: { job?: Job; options: IconRequest 
     const width = image.width * scale, height = image.height * scale;
     context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
     context.restore();
-    setStatus(`${options.padding}% padding · ${options.fit === 'cover' ? 'Crop to fill' : 'Fit entire image'}${opaque ? ` · ${options.background}` : ' · transparent'}`);
-  }, [image, options.padding, options.background, options.fit, mode]);
+    setStatus(`${options.padding}% padding · ${options.fit === 'cover' ? 'Crop to fill' : 'Fit entire image'}${opaque ? ` · ${background}` : ' · transparent'}`);
+  }, [image, options.padding, options.background, options.fit, options.platforms, mode]);
   return <div className="icon-live-preview">
     <div className="file-settings"><label htmlFor="icon-preview-kind">Live preview</label><select id="icon-preview-kind" value={mode} onChange={event => setKind(event.target.value as Kind)}>
-      <option value="opaque">Standard · with background</option>
+      <option value="opaque">{options.background === 'transparent' && !options.platforms.includes('ios') ? 'Standard · no background' : 'Standard · with background'}</option>
       {options.platforms.includes('web') && <><option value="transparent">Web · transparent</option><option value="maskable">Web · maskable</option></>}
       {options.platforms.includes('android') && <option value="adaptive">Android · adaptive</option>}
     </select></div>

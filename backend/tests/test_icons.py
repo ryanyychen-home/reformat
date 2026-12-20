@@ -125,6 +125,43 @@ def test_platform_pack_contents_sizes_and_cleanup(client, platforms):
     assert wait(client, job_id)["output"]
 
 
+def test_no_background_preserves_alpha_and_opaque_platform_fallback(client):
+    job_id = upload(client)
+    response = client.post(
+        f"/api/jobs/{job_id}/icons",
+        json={"platforms": ["web", "ios", "android"], "background": "transparent"},
+    )
+    assert response.status_code == 202, response.text
+    result = wait(client, job_id)
+    assert result["status"] == "succeeded", result
+    assert result["options"]["background"] == "transparent"
+    artifact = client.get(f"/api/jobs/{job_id}/download")
+    assert artifact.status_code == 200
+    with ZipFile(io.BytesIO(artifact.content)) as bundle:
+        for name in (
+            "web/icon-192.png",
+            "android/res/mipmap-mdpi/ic_launcher.png",
+            "android/res/mipmap-mdpi/ic_launcher_foreground.png",
+        ):
+            with Image.open(io.BytesIO(bundle.read(name))) as image:
+                assert image.mode == "RGBA"
+                assert image.getpixel((0, 0))[3] == 0
+                assert 0 < image.getpixel((image.width // 2, image.height // 2))[3] < 255
+        for name in (
+            "web/apple-touch-icon.png",
+            "web/icon-maskable-192.png",
+            "ios/AppIcon.appiconset/icon-1024.png",
+            "android/play-store-512.png",
+        ):
+            with Image.open(io.BytesIO(bundle.read(name))) as image:
+                assert image.mode == "RGB"
+                assert image.getpixel((0, 0)) == (255, 255, 255)
+        background = ET.fromstring(bundle.read("android/res/values/ic_launcher_background.xml"))
+        assert background.find("color").text == "#00000000"
+        manifest = json.loads(bundle.read("web/site.webmanifest"))
+        assert manifest["background_color"] == manifest["theme_color"] == "#ffffff"
+
+
 def test_icon_validation_ownership_and_output_limit(client):
     job_id = upload(client)
     for options in (

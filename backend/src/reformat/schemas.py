@@ -69,7 +69,7 @@ class IconRequest(BaseModel):
     platforms: list[Literal["web", "ios", "android"]] = Field(min_length=1, max_length=3)
     fit: Literal["contain", "cover"] = "contain"
     padding: int = Field(default=10, ge=0, le=30)
-    background: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    background: str = Field(default="#ffffff", pattern=r"^(#[0-9a-fA-F]{6}|transparent)$")
 
 
 class SizeEstimate(BaseModel):

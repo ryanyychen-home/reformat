@@ -52,6 +52,8 @@ def create_bundle(original, directory, options, limits, info):
     from .image_to_image import LimitedWriter
 
     platforms = set(options["platforms"])
+    transparent = options["background"] == "transparent"
+    opaque_background = "#ffffff" if transparent else options["background"]
     destination = directory / "outputs" / "converted.zip"
     with ImageOps.exif_transpose(original) as oriented, oriented.convert("RGBA") as source:
         with (
@@ -73,14 +75,14 @@ def create_bundle(original, directory, options, limits, info):
                             rendered = Image.new(
                                 "RGBA",
                                 (size, size),
-                                options["background"] if opaque else (0, 0, 0, 0),
+                                opaque_background if opaque else (0, 0, 0, 0),
                             )
                             rendered.alpha_composite(art, ((size - edge) // 2, (size - edge) // 2))
                     else:
                         rendered = base.copy()
                 try:
                     if opaque:
-                        with Image.new("RGBA", rendered.size, options["background"]) as backdrop:
+                        with Image.new("RGBA", rendered.size, opaque_background) as backdrop:
                             backdrop.alpha_composite(rendered)
                             flattened = backdrop.convert("RGB")
                         rendered.close()
@@ -109,8 +111,8 @@ def create_bundle(original, directory, options, limits, info):
                     "short_name": "Your app",
                     "start_url": "/",
                     "display": "standalone",
-                    "background_color": options["background"],
-                    "theme_color": options["background"],
+                    "background_color": opaque_background,
+                    "theme_color": opaque_background,
                     "icons": [],
                 }
                 for size in (192, 512):
@@ -182,7 +184,11 @@ def create_bundle(original, directory, options, limits, info):
                     ("xxhdpi", 144, 324),
                     ("xxxhdpi", 192, 432),
                 ]:
-                    png(f"android/res/mipmap-{density}/ic_launcher.png", size, opaque=True)
+                    png(
+                        f"android/res/mipmap-{density}/ic_launcher.png",
+                        size,
+                        opaque=not transparent,
+                    )
                     png(
                         f"android/res/mipmap-{density}/ic_launcher_foreground.png",
                         layer,
@@ -191,7 +197,8 @@ def create_bundle(original, directory, options, limits, info):
                 text(
                     "android/res/values/ic_launcher_background.xml",
                     '<resources><color name="ic_launcher_background">'
-                    f"{options['background']}</color></resources>\n",
+                    f"{'#00000000' if transparent else options['background']}"
+                    "</color></resources>\n",
                 )
                 text(
                     "android/res/mipmap-anydpi-v26/ic_launcher.xml",
@@ -215,7 +222,9 @@ def create_bundle(original, directory, options, limits, info):
                     "Android: merge res/ into app/src/main/res and set "
                     'android:icon="@mipmap/ic_launcher" on your application. Adaptive foreground '
                     "art is inset into the safe zone; background uses your selected color. Review"
-                    " the result in Android Studio. Monochrome/themed artwork is not generated "
+                    " the result in Android Studio. With No background selected, transparency is "
+                    "preserved in launcher icons; iOS, store, Apple touch, and maskable assets "
+                    "use white. Monochrome/themed artwork is not generated "
                     "automatically. Upload play-store-512.png separately to Play Console.\n\nAll "
                     "icons are rendered from the original, with orientation corrected and source "
                     "metadata removed. Upscaling cannot add image detail. Review small sizes for "

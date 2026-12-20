@@ -17,12 +17,16 @@ export function IconGenerator(props: Props) {
   const [selected, setSelected] = useState('');
   const [options, setOptions] = useState<IconRequest>({ output_format: 'zip', platforms: ['web'], fit: 'contain', padding: 10, background: '#ffffff' });
   const [dragging, setDragging] = useState(false);
+  const [backgroundColor, setBackgroundColor] = useState('#ffffff');
   const picker = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
   const job = props.jobs.find(item => item.id === selected) ?? props.jobs.at(-1);
   const locked = !!props.uploading || !!job && (busy(job) || props.pending.includes(job.id));
   useEffect(() => {
-    if (job?.options && 'platforms' in job.options) setOptions(job.options);
+    if (job?.options && 'platforms' in job.options) {
+      setOptions(job.options);
+      if (job.options.background !== 'transparent') setBackgroundColor(job.options.background);
+    }
   }, [job?.id]);
   const presets = props.capabilities?.icon_presets ?? [];
   const selectedPresets = presets.filter(preset => options.platforms.includes(preset.id));
@@ -56,10 +60,12 @@ export function IconGenerator(props: Props) {
 
         <div className="icon-adjustments">
           <div className="file-settings"><label htmlFor="icon-fit">Image placement</label><select id="icon-fit" value={options.fit} disabled={locked} onChange={event => setOptions(previous => ({ ...previous, fit: event.target.value as IconRequest['fit'] }))}><option value="contain">Fit entire image</option><option value="cover">Crop to fill square</option></select></div>
-          <label className="icon-background">Background <input aria-label="Icon background color" type="color" value={options.background} disabled={locked} onChange={event => setOptions(previous => ({ ...previous, background: event.target.value }))} /><span>{options.background}</span></label>
+          <div className="file-settings"><label htmlFor="icon-background-mode">Background</label><select id="icon-background-mode" value={options.background === 'transparent' ? 'none' : 'color'} disabled={locked} onChange={event => setOptions(previous => ({ ...previous, background: event.target.value === 'none' ? 'transparent' : backgroundColor }))}><option value="color">Solid color</option><option value="none">No background</option></select>
+            {options.background !== 'transparent' && <label className="icon-background">Color <input aria-label="Icon background color" type="color" value={options.background} disabled={locked} onChange={event => { setBackgroundColor(event.target.value); setOptions(previous => ({ ...previous, background: event.target.value })); }} /><span>{options.background}</span></label>}
+          </div>
           <label className="icon-padding">Padding <input type="range" min="0" max="30" value={options.padding} disabled={locked} onChange={event => setOptions(previous => ({ ...previous, padding: Number(event.target.value) }))} /><output>{options.padding}%</output></label>
         </div>
-        <p className="icon-hint">Transparent regular web icons are preserved. iOS, Apple touch, Play Store, and maskable icons use the selected background. Adaptive and maskable artwork is inset to avoid clipping. Corners are left square for the platform to mask.</p>
+        <p className="icon-hint">{options.background === 'transparent' ? 'Preserves transparency; does not remove an existing background. iOS, Apple touch, Play Store, and maskable icons use white.' : 'Transparent regular web icons are preserved. iOS, Apple touch, Play Store, and maskable icons use the selected background.'} Adaptive and maskable artwork is inset to avoid clipping. Corners are left square for the platform to mask.</p>
         <p className="icon-hint">Preview uses a thumbnail. Downloads are rendered from your full-resolution original.</p>
       </div>
       <div className="icon-export-panel">

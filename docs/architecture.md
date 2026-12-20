@@ -157,7 +157,10 @@ converted outputs or change job status. Ownership and expiry checks apply to req
 private previews, SQLite queue, worker limits, ownership checks, expiration, and
 consume-on-download behavior as image conversions. Users select any combination
 of Web/PWA, iOS/iPadOS, and Android presets, plus fit/crop, 0–30% padding, and a
-background color. Sources smaller than the largest selected export get an upscale
+background color or **No background**. No background preserves source transparency and
+transparent padding in regular web and Android launcher icons; it does not remove
+an existing background. iOS, Apple touch, Play Store, and maskable exports use white
+when no background is selected. Sources smaller than the largest selected export get an upscale
 warning. Every size is rendered from the original decoded pixels, never from the
 192 px thumbnail. The worker writes a bounded `converted.zip`, with no retained
 intermediate PNG files.
